@@ -55,7 +55,7 @@ Use the one-click demo login buttons on `/login` (`family`, `supporter`, `admin`
   ```
 
 ## Agentic Chatbot (LangGraph + Groq)
-- **Provider & Model**: Groq (`llama-3.3-70b-versatile`) via `langgraph` in FastAPI (`LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` in `backend/.env`).
+- **Provider & Model**: Groq (`openai/gpt-oss-20b`) via `langgraph` in FastAPI (`LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` in `backend/.env`).
 - **Data sent to LLM**: Masked user messages and non-identifying tool results wrapped in `<data>...</data>`. Child names, photos, addresses, guardian phones, and birth registration numbers are never sent to the model.
 - **Tools by Role**:
   - **All roles**: `explain_process`
