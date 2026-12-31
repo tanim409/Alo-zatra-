@@ -128,6 +128,10 @@ export function EasyApplyForm({ onSuccess }: { onSuccess?: () => void }) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (step < 4) {
+      handleNext();
+      return;
+    }
     setServerError(null);
     if (!validateStep(4)) return;
     setSubmitting(true);
@@ -709,6 +713,7 @@ export function EasyApplyForm({ onSuccess }: { onSuccess?: () => void }) {
 
         {step < 4 ? (
           <button
+            key="next-step-btn"
             type="button"
             onClick={handleNext}
             className="touch-target inline-flex items-center gap-1.5 px-6 py-2.5 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover transition"
@@ -718,6 +723,7 @@ export function EasyApplyForm({ onSuccess }: { onSuccess?: () => void }) {
           </button>
         ) : (
           <button
+            key="submit-app-btn"
             type="submit"
             disabled={submitting}
             className="touch-target inline-flex items-center gap-2 px-6 py-2.5 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
