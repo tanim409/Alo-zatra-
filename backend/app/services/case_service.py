@@ -1,0 +1,605 @@
+import random
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import HTTPException, UploadFile, status
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload
+
+from app.core.security import compute_birth_hmac
+from app.core.storage import StorageService
+from app.models.case import (
+    ActionTask,
+    CaseNeed,
+    CaseStatusEvent,
+    ChildCase,
+    IdentityAuditLog,
+    ResponsibilityRequest,
+)
+from app.models.lookup import Barrier
+from app.models.notification import Notification
+from app.models.user import User
+from app.schemas.case import (
+    CaseCreateRequest,
+    CaseUpdateRequest,
+    ResponsibilityRequestCreate,
+    ResponsibilityReviewRequest,
+    SchoolConfirmRequest,
+    VerifyCaseRequest,
+)
+
+
+PUBLIC_VISIBLE_STATUSES = ("verified", "accepted", "admitted", "fees_paid", "completed")
+
+ALLOWED_TRANSITIONS: dict[str, set[str]] = {
+    "submitted": {"verified", "rejected", "withdrawn"},
+    "verified": {"accepted", "withdrawn"},
+    "accepted": {"admitted", "withdrawn"},
+    "admitted": {"fees_paid", "completed", "withdrawn"},
+    "fees_paid": {"completed", "withdrawn"},
+    "completed": set(),
+    "rejected": set(),
+    "withdrawn": set(),
+}
+
+
+def _generate_case_code(db: Session) -> str:
+    year = datetime.now(timezone.utc).year
+    count = db.scalar(select(func.count(ChildCase.id))) or 0
+    for offset in range(1, 50):
+        candidate = f"SS-{year}-{count + offset:04d}"
+        exists = db.scalar(select(ChildCase.id).where(ChildCase.case_code == candidate))
+        if not exists:
+            return candidate
+    return f"SS-{year}-{random.randint(10000, 99999)}"
+
+
+def _generate_temp_id(db: Session) -> str:
+    year = datetime.now(timezone.utc).year
+    for _ in range(20):
+        candidate = f"TMP-{year}-{random.randint(1000, 9999)}"
+        exists = db.scalar(select(ChildCase.id).where(ChildCase.temp_id == candidate))
+        if not exists:
+            return candidate
+    return f"TMP-{year}-{uuid.uuid4().hex[:6].upper()}"
+
+
+def _create_notification(
+    db: Session,
+    user_id: uuid.UUID,
+    case_id: uuid.UUID | None,
+    title: str,
+    message: str,
+) -> None:
+    db.add(
+        Notification(
+            user_id=user_id,
+            case_id=case_id,
+            title=title,
+            message=message,
+        )
+    )
+
+
+def _record_status_event(
+    db: Session,
+    case: ChildCase,
+    from_status: str | None,
+    to_status: str,
+    actor: User,
+    note: str | None = None,
+) -> None:
+    db.add(
+        CaseStatusEvent(
+            case_id=case.id,
+            from_status=from_status,
+            to_status=to_status,
+            actor_id=actor.id,
+            actor_role=actor.role,
+            note=note,
+        )
+    )
+
+
+def _transition_status(
+    db: Session,
+    case: ChildCase,
+    target_status: str,
+    actor: User,
+    note: str | None = None,
+) -> None:
+    allowed = ALLOWED_TRANSITIONS.get(case.status, set())
+    if target_status not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid status transition from '{case.status}' to '{target_status}'",
+        )
+    old_status = case.status
+    case.status = target_status
+    if note is not None:
+        case.status_note = note
+    _record_status_event(db, case, old_status, target_status, actor, note)
+
+
+def create_case(db: Session, user: User, req: CaseCreateRequest) -> ChildCase:
+    birth_hmac: str | None = None
+    birth_last4: str | None = None
+    temp_id: str | None = None
+    possible_duplicate_id: uuid.UUID | None = None
+
+    if req.has_birth_certificate:
+        if not req.birth_reg_number or not req.birth_reg_number.strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Birth registration number is required when certificate is selected",
+            )
+        try:
+            birth_hmac, birth_last4 = compute_birth_hmac(req.birth_reg_number)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(exc),
+            )
+        existing = db.scalar(
+            select(ChildCase).where(
+                ChildCase.birth_reg_hmac == birth_hmac,
+                ChildCase.status.notin_(["rejected", "withdrawn"]),
+            )
+        )
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An active case with this birth registration number already exists.",
+            )
+    else:
+        temp_id = _generate_temp_id(db)
+        likely = db.scalar(
+            select(ChildCase).where(
+                func.lower(ChildCase.child_name) == req.child_name.strip().lower(),
+                ChildCase.district == req.district,
+                ChildCase.age.between(req.age - 1, req.age + 1),
+                ChildCase.status.notin_(["rejected", "withdrawn"]),
+            )
+        )
+        if likely:
+            possible_duplicate_id = likely.id
+
+    barrier_list = list(dict.fromkeys([req.primary_barrier, *req.barriers]))
+    case_code = _generate_case_code(db)
+
+    case = ChildCase(
+        case_code=case_code,
+        submitted_by_id=user.id,
+        status="submitted",
+        child_name=req.child_name.strip(),
+        age=req.age,
+        gender=req.gender,
+        district=req.district,
+        upazila=req.upazila.strip(),
+        address=req.address,
+        guardian_name=req.guardian_name,
+        guardian_phone=req.guardian_phone.strip(),
+        in_school=req.in_school,
+        school_name=req.school_name,
+        target_class=req.target_class.strip(),
+        story=req.story,
+        primary_barrier=req.primary_barrier,
+        barriers=barrier_list,
+        has_birth_certificate=req.has_birth_certificate,
+        birth_reg_hmac=birth_hmac,
+        birth_reg_last4=birth_last4,
+        temp_id=temp_id,
+        possible_duplicate_of_id=possible_duplicate_id,
+    )
+    db.add(case)
+    db.flush()
+
+    for need in req.needs:
+        db.add(
+            CaseNeed(
+                case_id=case.id,
+                need_type=need.need_type,
+                description=need.description,
+                amount_required=need.amount_required,
+            )
+        )
+
+    # F8: Create barrier-based action tasks from lookup table
+    barrier_rows = {
+        b.code: b
+        for b in db.scalars(select(Barrier).where(Barrier.code.in_(barrier_list))).all()
+    }
+    for code in barrier_list:
+        b = barrier_rows.get(code)
+        title = b.default_task_en if b else f"Address barrier: {code}"
+        db.add(
+            ActionTask(
+                case_id=case.id,
+                barrier_code=code,
+                title=title,
+                status="pending",
+            )
+        )
+
+    _record_status_event(db, case, None, "submitted", user, "Case submitted")
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An active case with this birth registration number already exists.",
+        )
+    db.refresh(case)
+    return case
+
+
+def upload_case_photo(
+    db: Session, user: User, case_code: str, file: UploadFile
+) -> ChildCase:
+    case = get_case_by_code(db, case_code)
+    if case.submitted_by_id != user.id and user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+    object_path = StorageService().upload_file(case.case_code, file)
+    case.photo_path = object_path
+    db.commit()
+    db.refresh(case)
+    return case
+
+
+def get_case_by_code(db: Session, case_code: str) -> ChildCase:
+    case = db.scalar(
+        select(ChildCase)
+        .options(
+            joinedload(ChildCase.needs),
+            joinedload(ChildCase.status_events),
+            joinedload(ChildCase.action_tasks),
+        )
+        .where(ChildCase.case_code == case_code)
+    )
+    if not case:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+    return case
+
+
+def update_case(
+    db: Session, user: User, case_code: str, req: CaseUpdateRequest
+) -> ChildCase:
+    case = get_case_by_code(db, case_code)
+    if case.submitted_by_id != user.id and user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+    if case.status != "submitted" and user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only submitted cases can be edited by the submitter",
+        )
+    for field, val in req.model_dump(exclude_unset=True).items():
+        setattr(case, field, val)
+    db.commit()
+    db.refresh(case)
+    return case
+
+
+def list_cases(
+    db: Session,
+    viewer: User | None,
+    district: str | None = None,
+    barrier: str | None = None,
+    status_filter: str | None = None,
+    mine: bool = False,
+) -> list[ChildCase]:
+    stmt = (
+        select(ChildCase)
+        .options(
+            joinedload(ChildCase.needs),
+            joinedload(ChildCase.status_events),
+            joinedload(ChildCase.action_tasks),
+        )
+        .order_by(ChildCase.created_at.desc())
+    )
+
+    if mine:
+        if not viewer:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Login required")
+        if viewer.role == "family":
+            stmt = stmt.where(ChildCase.submitted_by_id == viewer.id)
+        elif viewer.role == "supporter":
+            stmt = stmt.where(ChildCase.responsible_supporter_id == viewer.id)
+        elif viewer.role == "school":
+            stmt = stmt.where(ChildCase.linked_school_id == viewer.id)
+    else:
+        # Unverified cases are NOT listed publicly
+        if viewer is None or viewer.role != "admin":
+            stmt = stmt.where(ChildCase.status.in_(PUBLIC_VISIBLE_STATUSES))
+
+    if district:
+        stmt = stmt.where(ChildCase.district == district)
+    if barrier:
+        stmt = stmt.where(ChildCase.primary_barrier == barrier)
+    if status_filter:
+        stmt = stmt.where(ChildCase.status == status_filter)
+
+    return list(db.scalars(stmt).unique().all())
+
+
+def list_verification_queue(db: Session, user: User) -> list[ChildCase]:
+    if user.role not in ("school", "supporter", "admin"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+    if user.role != "admin" and user.status != "verified":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only verified schools or organisations can access the verification queue",
+        )
+    stmt = (
+        select(ChildCase)
+        .options(
+            joinedload(ChildCase.needs),
+            joinedload(ChildCase.status_events),
+            joinedload(ChildCase.action_tasks),
+        )
+        .where(
+            ChildCase.status == "submitted",
+            ChildCase.submitted_by_id != user.id,
+        )
+        .order_by(ChildCase.created_at.asc())
+    )
+    return list(db.scalars(stmt).unique().all())
+
+
+def verify_case(
+    db: Session, user: User, case_code: str, req: VerifyCaseRequest
+) -> ChildCase:
+    if user.role not in ("school", "supporter", "admin"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+    if user.role != "admin" and user.status != "verified":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account must be verified to verify cases",
+        )
+    case = get_case_by_code(db, case_code)
+    if case.submitted_by_id == user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot verify your own submitted case",
+        )
+
+    target = "verified" if req.decision == "verify" else "rejected"
+    _transition_status(db, case, target, user, req.note)
+    if target == "verified":
+        case.verified_by_id = user.id
+        case.verified_at = datetime.now(timezone.utc)
+
+    _create_notification(
+        db,
+        case.submitted_by_id,
+        case.id,
+        f"Case {case.case_code} {target}",
+        f"Your case {case.case_code} was {target}: {req.note}",
+    )
+    db.commit()
+    db.refresh(case)
+    return case
+
+
+def request_responsibility(
+    db: Session, user: User, case_code: str, req: ResponsibilityRequestCreate
+) -> ResponsibilityRequest:
+    if user.role != "supporter" or user.status != "verified":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only verified supporters can request full responsibility",
+        )
+    case = get_case_by_code(db, case_code)
+    if case.status != "verified":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Case must be in 'verified' status to request responsibility",
+        )
+    if case.responsible_supporter_id is not None and case.responsibility_status == "approved":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Case already has an approved responsible supporter",
+        )
+
+    existing_pending = db.scalar(
+        select(ResponsibilityRequest).where(
+            ResponsibilityRequest.case_id == case.id,
+            ResponsibilityRequest.supporter_id == user.id,
+            ResponsibilityRequest.status == "pending",
+        )
+    )
+    if existing_pending:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You already have a pending responsibility request for this case",
+        )
+
+    rr = ResponsibilityRequest(
+        case_id=case.id,
+        supporter_id=user.id,
+        status="pending",
+        note=req.note,
+    )
+    db.add(rr)
+    case.responsibility_status = "requested"
+
+    admins = db.scalars(select(User).where(User.role == "admin")).all()
+    for admin in admins:
+        _create_notification(
+            db,
+            admin.id,
+            case.id,
+            f"Responsibility request for {case.case_code}",
+            f"{user.full_name} requested responsibility for case {case.case_code}.",
+        )
+
+    db.commit()
+    db.refresh(rr)
+    return rr
+
+
+def list_responsibility_requests(db: Session, status_filter: str | None = "pending") -> list[ResponsibilityRequest]:
+    stmt = select(ResponsibilityRequest).order_by(ResponsibilityRequest.created_at.desc())
+    if status_filter:
+        stmt = stmt.where(ResponsibilityRequest.status == status_filter)
+    return list(db.scalars(stmt).all())
+
+
+def review_responsibility(
+    db: Session, admin: User, request_id: uuid.UUID, req: ResponsibilityReviewRequest
+) -> ResponsibilityRequest:
+    rr = db.get(ResponsibilityRequest, request_id)
+    if not rr:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
+    if rr.status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Request has already been reviewed",
+        )
+    case = db.get(ChildCase, rr.case_id)
+    if not case:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+
+    now = datetime.now(timezone.utc)
+    rr.reviewed_by_id = admin.id
+    rr.reviewed_at = now
+
+    if req.decision == "approve":
+        if case.responsible_supporter_id is not None and case.responsibility_status == "approved":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Case already has an approved responsible supporter",
+            )
+        rr.status = "approved"
+        case.responsible_supporter_id = rr.supporter_id
+        case.responsibility_status = "approved"
+        if req.linked_school_id:
+            case.linked_school_id = req.linked_school_id
+        _transition_status(
+            db,
+            case,
+            "accepted",
+            admin,
+            req.note or "Supporter responsibility approved",
+        )
+        # Reject other pending requests for this case
+        others = db.scalars(
+            select(ResponsibilityRequest).where(
+                ResponsibilityRequest.case_id == case.id,
+                ResponsibilityRequest.id != rr.id,
+                ResponsibilityRequest.status == "pending",
+            )
+        ).all()
+        for other in others:
+            other.status = "rejected"
+            other.reviewed_by_id = admin.id
+            other.reviewed_at = now
+
+        _create_notification(
+            db,
+            rr.supporter_id,
+            case.id,
+            f"Responsibility approved: {case.case_code}",
+            f"You are now the approved responsible supporter for {case.case_code}.",
+        )
+        _create_notification(
+            db,
+            case.submitted_by_id,
+            case.id,
+            f"Supporter assigned: {case.case_code}",
+            f"A verified supporter has taken responsibility for {case.case_code}.",
+        )
+    else:
+        rr.status = "rejected"
+        if case.responsibility_status == "requested":
+            other_pending = db.scalar(
+                select(ResponsibilityRequest).where(
+                    ResponsibilityRequest.case_id == case.id,
+                    ResponsibilityRequest.id != rr.id,
+                    ResponsibilityRequest.status == "pending",
+                )
+            )
+            if not other_pending:
+                case.responsibility_status = "none"
+        _create_notification(
+            db,
+            rr.supporter_id,
+            case.id,
+            f"Responsibility request declined: {case.case_code}",
+            req.note or "Your responsibility request was declined.",
+        )
+
+    db.commit()
+    db.refresh(rr)
+    return rr
+
+
+def school_confirm(
+    db: Session, user: User, case_code: str, req: SchoolConfirmRequest
+) -> ChildCase:
+    case = get_case_by_code(db, case_code)
+    if user.role == "school":
+        if user.status != "verified":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="School not verified")
+        if case.linked_school_id and case.linked_school_id != user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This case is linked to another school",
+            )
+        if not case.linked_school_id:
+            case.linked_school_id = user.id
+    elif user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+
+    if req.school_name:
+        case.school_name = req.school_name
+
+    if req.action == "confirm_admission":
+        case.admission_confirmed = True
+        case.in_school = True
+        _transition_status(db, case, "admitted", user, req.note or "Admission confirmed by school")
+    elif req.action == "confirm_fees":
+        case.fee_receipt_confirmed = True
+        _transition_status(db, case, "fees_paid", user, req.note or "Fee receipt confirmed")
+    elif req.action == "complete":
+        _transition_status(db, case, "completed", user, req.note or "Case completed")
+
+    if case.responsible_supporter_id:
+        _create_notification(
+            db,
+            case.responsible_supporter_id,
+            case.id,
+            f"Case {case.case_code} updated: {case.status}",
+            req.note or f"Case status updated to {case.status}.",
+        )
+    _create_notification(
+        db,
+        case.submitted_by_id,
+        case.id,
+        f"Case {case.case_code} updated: {case.status}",
+        req.note or f"Case status updated to {case.status}.",
+    )
+
+    db.commit()
+    db.refresh(case)
+    return case
+
+
+def withdraw_case(db: Session, user: User, case_code: str, note: str | None = None) -> ChildCase:
+    case = get_case_by_code(db, case_code)
+    if case.submitted_by_id != user.id and user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+    _transition_status(db, case, "withdrawn", user, note or "Case withdrawn")
+    db.commit()
+    db.refresh(case)
+    return case
+
+
+def list_identity_audit_logs(db: Session, case_code: str | None = None) -> list[IdentityAuditLog]:
+    stmt = select(IdentityAuditLog).order_by(IdentityAuditLog.viewed_at.desc())
+    if case_code:
+        case = get_case_by_code(db, case_code)
+        stmt = stmt.where(IdentityAuditLog.case_id == case.id)
+    return list(db.scalars(stmt.limit(200)).all())

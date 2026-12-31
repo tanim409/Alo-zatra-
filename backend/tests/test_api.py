@@ -1,0 +1,320 @@
+from datetime import datetime, timedelta, timezone
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.case import ChildCase
+from app.models.user import User
+
+
+def _login(client: TestClient, email: str, password: str = "TestPass123!") -> dict[str, str]:
+    resp = client.post("/auth/login", json={"email": email, "password": password})
+    assert resp.status_code == 200, resp.text
+    token = resp.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_demo_login_and_role_access(client: TestClient):
+    resp = client.post("/auth/demo-login", json={"role": "supporter"})
+    assert resp.status_code == 200
+    assert resp.json()["user"]["role"] == "supporter"
+
+    # Non-admin cannot access admin endpoints
+    supporter_headers = {"Authorization": f"Bearer {resp.json()['access_token']}"}
+    r_admin = client.get("/admin/users", headers=supporter_headers)
+    assert r_admin.status_code == 403
+
+
+def test_self_verification_blocked_and_duplicate_block(client: TestClient):
+    school_headers = _login(client, "school@test.org")
+    family_headers = _login(client, "family@test.org")
+    admin_headers = _login(client, "admin@test.org")
+
+    # School submits a case
+    payload = {
+        "child_name": "Arif Mia",
+        "age": 9,
+        "gender": "boy",
+        "district": "dhaka",
+        "upazila": "Mirpur",
+        "address": "Mirpur 10",
+        "guardian_phone": "+8801000000999",
+        "target_class": "Class 3",
+        "primary_barrier": "cost",
+        "barriers": ["cost"],
+        "has_birth_certificate": True,
+        "birth_reg_number": "20172612345678901",
+        "needs": [{"need_type": "books", "amount_required": 1000}],
+    }
+    r1 = client.post("/cases", json=payload, headers=school_headers)
+    assert r1.status_code == 201, r1.text
+    case_code = r1.json()["case_code"]
+
+    # Self-verification must be blocked (403)
+    r_self = client.post(
+        f"/cases/{case_code}/verify",
+        json={"decision": "verify", "note": "Self verify attempt"},
+        headers=school_headers,
+    )
+    assert r_self.status_code == 403
+
+    # Duplicate birth registration number must return 409 without revealing other case
+    r_dup = client.post("/cases", json=payload, headers=family_headers)
+    assert r_dup.status_code == 409
+    assert case_code not in r_dup.json()["detail"]
+
+    # No certificate issues temp_id and flags likely match
+    no_cert_payload = {
+        "child_name": "Arif Mia",
+        "age": 9,
+        "gender": "boy",
+        "district": "dhaka",
+        "upazila": "Mirpur",
+        "guardian_phone": "+8801000000888",
+        "target_class": "Class 3",
+        "primary_barrier": "child_working",
+        "barriers": ["child_working"],
+        "has_birth_certificate": False,
+        "needs": [{"need_type": "uniform", "amount_required": 1200}],
+    }
+    r_nocert = client.post("/cases", json=no_cert_payload, headers=family_headers)
+    assert r_nocert.status_code == 201, r_nocert.text
+    data_nocert = r_nocert.json()
+    assert data_nocert["temp_id"].startswith("TMP-")
+    assert data_nocert["possible_duplicate_of_id"] is not None
+
+    # Admin can verify the school-submitted case
+    r_ver = client.post(
+        f"/cases/{case_code}/verify",
+        json={"decision": "verify", "note": "Verified by admin"},
+        headers=admin_headers,
+    )
+    assert r_ver.status_code == 200
+    assert r_ver.json()["status"] == "verified"
+
+
+def test_privacy_tiers_and_audit_log(client: TestClient, db_session: Session):
+    family_headers = _login(client, "family@test.org")
+    pending_headers = _login(client, "pending_supporter@test.org")
+    supporter_headers = _login(client, "supporter@test.org")
+    school_headers = _login(client, "school@test.org")
+    admin_headers = _login(client, "admin@test.org")
+
+    r = client.post(
+        "/cases",
+        json={
+            "child_name": "Secret Child Name",
+            "age": 10,
+            "gender": "girl",
+            "district": "dhaka",
+            "upazila": "Uttara",
+            "address": "House 12, Sector 4, Uttara",
+            "guardian_name": "Guardian A",
+            "guardian_phone": "+8801000000777",
+            "target_class": "Class 4",
+            "primary_barrier": "child_working",
+            "barriers": ["child_working", "cost"],
+            "has_birth_certificate": True,
+            "birth_reg_number": "20162612345674321",
+            "needs": [{"need_type": "books", "amount_required": 500}],
+        },
+        headers=family_headers,
+    )
+    assert r.status_code == 201
+    case_code = r.json()["case_code"]
+
+    # Unverified case is not listed publicly
+    pub_list = client.get("/cases").json()
+    assert all(c["case_code"] != case_code for c in pub_list)
+
+    # Verify the case
+    client.post(
+        f"/cases/{case_code}/verify",
+        json={"decision": "verify", "note": "Verified"},
+        headers=school_headers,
+    )
+
+    # 1. Public / unverified supporter: NO child_name, NO upazila, NO guardian_phone
+    r_pub = client.get(f"/cases/{case_code}").json()
+    assert r_pub["visibility_level"] == "public"
+    assert "child_name" not in r_pub
+    assert "upazila" not in r_pub
+    assert "guardian_phone" not in r_pub
+
+    r_pend = client.get(f"/cases/{case_code}", headers=pending_headers).json()
+    assert r_pend["visibility_level"] == "public"
+    assert "child_name" not in r_pend
+
+    # 2. Verified supporter before approval: upazila + barrier visible, NO child_name/phone
+    r_sup = client.get(f"/cases/{case_code}", headers=supporter_headers).json()
+    assert r_sup["visibility_level"] == "verified_supporter"
+    assert r_sup["upazila"] == "Uttara"
+    assert "child_name" not in r_sup
+    assert "guardian_phone" not in r_sup
+
+    # 3. Request & approve responsibility
+    rr = client.post(
+        f"/cases/{case_code}/responsibility",
+        json={"note": "We will support"},
+        headers=supporter_headers,
+    )
+    assert rr.status_code == 201
+    req_id = rr.json()["id"]
+
+    school_user = db_session.scalar(select(User).where(User.email == "school@test.org"))
+    rev = client.post(
+        f"/admin/responsibility-requests/{req_id}/review",
+        json={"decision": "approve", "linked_school_id": str(school_user.id)},
+        headers=admin_headers,
+    )
+    assert rev.status_code == 200
+
+    # Approved supporter sees full identity
+    r_app = client.get(f"/cases/{case_code}", headers=supporter_headers).json()
+    assert r_app["visibility_level"] == "approved_identity"
+    assert r_app["child_name"] == "Secret Child Name"
+    assert r_app["guardian_phone"] == "+8801000000777"
+
+    # 4. Linked school sees name, class, birth_reg_last4, NOT guardian_phone
+    r_sch = client.get(f"/cases/{case_code}", headers=school_headers).json()
+    assert r_sch["visibility_level"] == "linked_school"
+    assert r_sch["child_name"] == "Secret Child Name"
+    assert r_sch["birth_reg_last4"] == "4321"
+    assert "guardian_phone" not in r_sch
+
+    # Audit log recorded
+    logs = client.get(f"/admin/audit-logs?case_code={case_code}", headers=admin_headers).json()
+    assert len(logs) >= 2
+
+
+def test_status_transitions_over_pledge_and_attendance_alert(client: TestClient):
+    supporter_headers = _login(client, "supporter@test.org")
+    school_headers = _login(client, "school@test.org")
+    admin_headers = _login(client, "admin@test.org")
+
+    # Find the accepted case from previous test
+    accepted_cases = [c for c in client.get("/cases", headers=supporter_headers).json() if c["status"] == "accepted"]
+    assert len(accepted_cases) >= 1
+    case = accepted_cases[0]
+    case_code = case["case_code"]
+    need_id = case["needs"][0]["id"]
+
+    # Invalid transition: accepted -> completed directly should fail (400)
+    r_bad = client.post(
+        f"/cases/{case_code}/school-confirm",
+        json={"action": "complete"},
+        headers=school_headers,
+    )
+    assert r_bad.status_code == 400
+
+    # Valid transition: accepted -> admitted
+    r_adm = client.post(
+        f"/cases/{case_code}/school-confirm",
+        json={"action": "confirm_admission", "school_name": "Test Primary School"},
+        headers=school_headers,
+    )
+    assert r_adm.status_code == 200
+    assert r_adm.json()["status"] == "admitted"
+
+    # Over-pledge blocked (need is 500, pledge 600 -> 409)
+    r_over = client.post(
+        f"/cases/{case_code}/pledges",
+        json={"need_id": need_id, "amount": 600},
+        headers=supporter_headers,
+    )
+    assert r_over.status_code == 409
+
+    # Valid pledge 500
+    r_ok = client.post(
+        f"/cases/{case_code}/pledges",
+        json={"need_id": need_id, "amount": 500},
+        headers=supporter_headers,
+    )
+    assert r_ok.status_code == 201
+
+    # Food pledge on child_working case
+    r_food = client.post(
+        f"/cases/{case_code}/food-pledges",
+        json={"items_description": "Rice and lentils", "months_count": 3},
+        headers=supporter_headers,
+    )
+    assert r_food.status_code == 201
+    assert len(r_food.json()["deliveries"]) == 3
+
+    # Attendance: days_present > days_open -> 422
+    r_bad_att = client.post(
+        f"/cases/{case_code}/attendance",
+        json={"month": "2026-03", "days_open": 20, "days_present": 22},
+        headers=school_headers,
+    )
+    assert r_bad_att.status_code == 422
+
+    # Attendance < 75% triggers alert & keeps food pledge active
+    r_att = client.post(
+        f"/cases/{case_code}/attendance",
+        json={"month": "2026-03", "days_open": 20, "days_present": 10},
+        headers=school_headers,
+    )
+    assert r_att.status_code == 201
+    assert r_att.json()["alert_triggered"] is True
+
+    # Food pledge remains active (never auto-stopped)
+    food_list = client.get(f"/cases/{case_code}/food-pledges").json()
+    assert food_list[0]["status"] == "active"
+
+    # Admin & supporter received notification
+    notifs = client.get("/notifications", headers=supporter_headers).json()
+    assert any("Low Attendance Alert" in n["title"] for n in notifs)
+    admin_notifs = client.get("/notifications", headers=admin_headers).json()
+    assert any("Low Attendance Alert" in n["title"] for n in admin_notifs)
+
+
+def test_unclaimed_case_alert_and_transfer(client: TestClient, db_session: Session):
+    admin_headers = _login(client, "admin@test.org")
+    family_headers = _login(client, "family@test.org")
+
+    # Make one verified case older than 7 days
+    case = db_session.scalar(select(ChildCase).where(ChildCase.status == "verified"))
+    assert case is not None
+    case.verified_at = datetime.now(timezone.utc) - timedelta(days=8)
+    db_session.commit()
+
+    r_unclaimed = client.get("/admin/unclaimed-cases", headers=admin_headers)
+    assert r_unclaimed.status_code == 200
+    assert any(c["case_code"] == case.case_code for c in r_unclaimed.json())
+
+    # Second call is idempotent (does not create duplicate notification)
+    notifs_before = len(client.get("/notifications", headers=admin_headers).json())
+    client.get("/admin/unclaimed-cases", headers=admin_headers)
+    notifs_after = len(client.get("/notifications", headers=admin_headers).json())
+    assert notifs_before == notifs_after
+
+    # Transfer ends old school access
+    school1_headers = _login(client, "school@test.org")
+    school2 = db_session.scalar(select(User).where(User.email == "school2@test.org"))
+    admitted = db_session.scalar(select(ChildCase).where(ChildCase.status == "admitted"))
+    assert admitted is not None
+
+    tr = client.post(
+        f"/cases/{admitted.case_code}/transfers",
+        json={
+            "to_district": "chattogram",
+            "to_school_id": str(school2.id),
+            "reason": "Family relocated to Chattogram",
+        },
+        headers=family_headers,
+    )
+    assert tr.status_code == 201
+    tr_id = tr.json()["id"]
+
+    rev = client.post(
+        f"/admin/transfers/{tr_id}/review",
+        json={"decision": "approve"},
+        headers=admin_headers,
+    )
+    assert rev.status_code == 200
+
+    # Old school no longer has linked_school identity access
+    r_old_school = client.get(f"/cases/{admitted.case_code}", headers=school1_headers).json()
+    assert r_old_school["visibility_level"] == "verified_supporter"
+    assert "child_name" not in r_old_school

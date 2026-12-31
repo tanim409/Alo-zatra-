@@ -1,0 +1,173 @@
+import uuid
+from fastapi import APIRouter, Depends, File, Query, UploadFile
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.deps import get_current_user, get_optional_user, require_roles
+from app.models.user import User
+from app.schemas.case import (
+    CaseCreateRequest,
+    CaseUpdateRequest,
+    IdentityAuditLogOut,
+    ResponsibilityRequestCreate,
+    ResponsibilityRequestOut,
+    ResponsibilityReviewRequest,
+    SchoolConfirmRequest,
+    VerifyCaseRequest,
+)
+from app.services import case_service, privacy_service
+
+router = APIRouter(tags=["cases"])
+
+
+@router.get("/cases")
+def list_public_cases(
+    district: str | None = Query(default=None),
+    barrier: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    viewer: User | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    cases = case_service.list_cases(
+        db, viewer, district=district, barrier=barrier, status_filter=status, mine=False
+    )
+    return [
+        privacy_service.serialize_case_for_viewer(db, c, viewer, log_identity_view=False)
+        for c in cases
+    ]
+
+
+@router.get("/cases/mine")
+def list_my_cases(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    cases = case_service.list_cases(db, user, mine=True)
+    return [
+        privacy_service.serialize_case_for_viewer(db, c, user, log_identity_view=False)
+        for c in cases
+    ]
+
+
+@router.get("/cases/queue")
+def list_verification_queue(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    cases = case_service.list_verification_queue(db, user)
+    return [
+        privacy_service.serialize_case_for_viewer(db, c, user, log_identity_view=False)
+        for c in cases
+    ]
+
+
+@router.post("/cases", status_code=201)
+def create_case(
+    req: CaseCreateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    case = case_service.create_case(db, user, req)
+    return privacy_service.serialize_case_for_viewer(db, case, user, log_identity_view=False)
+
+
+@router.post("/cases/{case_code}/photo")
+def upload_photo(
+    case_code: str,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    case = case_service.upload_case_photo(db, user, case_code, file)
+    return privacy_service.serialize_case_for_viewer(db, case, user, log_identity_view=False)
+
+
+@router.get("/cases/{case_code}")
+def get_case_detail(
+    case_code: str,
+    viewer: User | None = Depends(get_optional_user),
+    db: Session = Depends(get_db),
+):
+    case = case_service.get_case_by_code(db, case_code)
+    return privacy_service.serialize_case_for_viewer(db, case, viewer, log_identity_view=True)
+
+
+@router.patch("/cases/{case_code}")
+def update_case(
+    case_code: str,
+    req: CaseUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    case = case_service.update_case(db, user, case_code, req)
+    return privacy_service.serialize_case_for_viewer(db, case, user, log_identity_view=False)
+
+
+@router.post("/cases/{case_code}/verify")
+def verify_case(
+    case_code: str,
+    req: VerifyCaseRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    case = case_service.verify_case(db, user, case_code, req)
+    return privacy_service.serialize_case_for_viewer(db, case, user, log_identity_view=False)
+
+
+@router.post("/cases/{case_code}/withdraw")
+def withdraw_case(
+    case_code: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    case = case_service.withdraw_case(db, user, case_code)
+    return privacy_service.serialize_case_for_viewer(db, case, user, log_identity_view=False)
+
+
+@router.post("/cases/{case_code}/responsibility", response_model=ResponsibilityRequestOut, status_code=201)
+def request_responsibility(
+    case_code: str,
+    req: ResponsibilityRequestCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return case_service.request_responsibility(db, user, case_code, req)
+
+
+@router.get("/admin/responsibility-requests", response_model=list[ResponsibilityRequestOut])
+def list_responsibility_requests(
+    status: str | None = Query(default="pending"),
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return case_service.list_responsibility_requests(db, status_filter=status)
+
+
+@router.post("/admin/responsibility-requests/{request_id}/review", response_model=ResponsibilityRequestOut)
+def review_responsibility(
+    request_id: uuid.UUID,
+    req: ResponsibilityReviewRequest,
+    admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return case_service.review_responsibility(db, admin, request_id, req)
+
+
+@router.post("/cases/{case_code}/school-confirm")
+def school_confirm(
+    case_code: str,
+    req: SchoolConfirmRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    case = case_service.school_confirm(db, user, case_code, req)
+    return privacy_service.serialize_case_for_viewer(db, case, user, log_identity_view=False)
+
+
+@router.get("/admin/audit-logs", response_model=list[IdentityAuditLogOut])
+def list_audit_logs(
+    case_code: str | None = Query(default=None),
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return case_service.list_identity_audit_logs(db, case_code=case_code)
