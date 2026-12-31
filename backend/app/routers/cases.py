@@ -15,7 +15,9 @@ from app.schemas.case import (
     IdentityAuditLogOut,
     ResponsibilityRequestCreate,
     ResponsibilityRequestOut,
+    ResponsibilityRespondRequest,
     ResponsibilityReviewRequest,
+    ApprovedResponsibilitySummaryOut,
     SchoolConfirmRequest,
     VerifyCaseRequest,
 )
@@ -153,6 +155,25 @@ def cancel_responsibility_request(
     db: Session = Depends(get_db),
 ):
     return case_service.cancel_responsibility_request(db, user, case_code)
+
+
+@router.post("/cases/{case_code}/responsibility/respond", response_model=ResponsibilityRequestOut)
+def respond_to_proposal(
+    case_code: str,
+    req: ResponsibilityRespondRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return case_service.respond_to_proposal(db, user, case_code, req)
+
+
+@router.get("/cases/{case_code}/responsibility/summary", response_model=ApprovedResponsibilitySummaryOut | None)
+def get_approved_responsibility_summary(
+    case_code: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return case_service.get_approved_responsibility_summary(db, user, case_code)
 
 
 @router.post("/cases/{case_code}/questions", response_model=CaseQuestionOut, status_code=201)

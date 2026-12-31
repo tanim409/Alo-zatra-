@@ -212,13 +212,22 @@ class ResponsibilityRequestCreate(BaseModel):
     support_type: Literal["full", "selected_needs"] = "full"
     selected_need_ids: list[str] = Field(default_factory=list)
     duration_months: int = Field(ge=1, le=36, default=12)
+    offered_monthly_amount: int | None = Field(default=None, ge=1, le=100_000)
+    offered_one_time_amount: int | None = Field(default=None, ge=1, le=100_000)
     note: str | None = Field(default=None, max_length=500)
     privacy_consent: bool
 
 
 class ResponsibilityReviewRequest(BaseModel):
-    decision: Literal["approve", "reject"]
+    decision: Literal["approve", "propose", "reject"]
     linked_school_id: uuid.UUID | None = None
+    proposed_monthly_amount: int | None = Field(default=None, ge=1, le=100_000)
+    proposed_one_time_amount: int | None = Field(default=None, ge=1, le=100_000)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class ResponsibilityRespondRequest(BaseModel):
+    decision: Literal["accept", "decline"]
     note: str | None = Field(default=None, max_length=500)
 
 
@@ -237,12 +246,33 @@ class ResponsibilityRequestOut(BaseModel):
     duration_months: int = 12
     monthly_cost: Decimal | None = None
     total_cost: Decimal | None = None
+    offered_monthly_amount: Decimal | None = None
+    offered_one_time_amount: Decimal | None = None
+    offered_amount: Decimal | None = None
+    proposed_monthly_amount: Decimal | None = None
+    proposed_one_time_amount: Decimal | None = None
+    proposed_amount: Decimal | None = None
+    proposal_note: str | None = None
+    approved_monthly_amount: Decimal | None = None
+    approved_one_time_amount: Decimal | None = None
+    approved_amount: Decimal | None = None
     privacy_consent: bool = False
     note: str | None = None
     decision_reason: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class ApprovedResponsibilitySummaryOut(BaseModel):
+    supporter_name: str | None = None
+    duration_months: int = 12
+    offered_monthly_amount: Decimal | None = None
+    offered_one_time_amount: Decimal | None = None
+    offered_amount: Decimal | None = None
+    approved_monthly_amount: Decimal | None = None
+    approved_one_time_amount: Decimal | None = None
+    approved_amount: Decimal | None = None
 
 
 class CaseQuestionCreate(BaseModel):

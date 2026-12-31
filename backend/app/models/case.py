@@ -208,6 +208,16 @@ class ResponsibilityRequest(Base):
     )
     monthly_cost: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     total_cost: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    offered_monthly_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    offered_one_time_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    offered_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    proposed_monthly_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    proposed_one_time_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    proposed_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    proposal_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    approved_monthly_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    approved_one_time_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    approved_amount: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     privacy_consent: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )

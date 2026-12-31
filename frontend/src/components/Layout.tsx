@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, Contrast, Menu, ShieldCheck, Type, X } from 'lucide-react';
+import { Contrast, Menu, ShieldCheck, Type, X } from 'lucide-react';
 import { ChatWidget } from './chat/ChatWidget';
+import { NotificationBell } from './NotificationBell';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
-import { apiFetch } from '../lib/api';
-import type { NotificationItem } from '../types';
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const { t, lang, toggleLang, highContrast, toggleHighContrast, largeText, toggleLargeText } =
@@ -14,31 +13,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-
-  useEffect(() => {
-    if (!user) {
-      setNotifications([]);
-      return;
-    }
-    apiFetch<NotificationItem[]>('/notifications')
-      .then(setNotifications)
-      .catch(() => setNotifications([]));
-  }, [user]);
-
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
-
-  const markRead = async (id: string) => {
-    try {
-      const updated = await apiFetch<NotificationItem>(`/notifications/${id}/read`, {
-        method: 'POST',
-      });
-      setNotifications((prev) => prev.map((n) => (n.id === id ? updated : n)));
-    } catch {
-      // ignore
-    }
-  };
 
   const roleBadgeLabel =
     user?.role === 'admin'
@@ -141,65 +115,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               {lang === 'bn' ? 'EN' : 'বাং'}
             </button>
 
-            {user && (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setNotifOpen((v) => !v)}
-                  aria-label="Notifications"
-                  className="touch-target relative px-2.5 py-2 rounded-[10px] border border-border bg-card hover:bg-soft inline-flex items-center justify-center"
-                >
-                  <Bell className="w-4 h-4 text-primary" />
-                  {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-primary text-white text-[11px] font-bold flex items-center justify-center">
-                      {unreadCount}
-                    </span>
-                  )}
-                </button>
-                {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-80 max-h-96 overflow-y-auto rounded-2xl border border-border bg-card shadow-md p-3 z-50">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-semibold">Notifications</span>
-                      <button
-                        type="button"
-                        onClick={() => setNotifOpen(false)}
-                        className="text-xs text-muted"
-                      >
-                        Close
-                      </button>
-                    </div>
-                    {notifications.length === 0 ? (
-                      <p className="text-xs text-muted py-3">No notifications yet.</p>
-                    ) : (
-                      <ul className="space-y-2">
-                        {notifications.map((n) => (
-                          <li
-                            key={n.id}
-                            className={`p-2.5 rounded-xl border text-xs ${
-                              n.is_read
-                                ? 'border-border bg-bg text-muted'
-                                : 'border-primary/30 bg-soft text-text'
-                            }`}
-                          >
-                            <p className="font-semibold mb-0.5">{n.title}</p>
-                            <p className="mb-1.5">{n.message}</p>
-                            {!n.is_read && (
-                              <button
-                                type="button"
-                                onClick={() => void markRead(n.id)}
-                                className="text-primary underline font-medium"
-                              >
-                                Mark read
-                              </button>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            {user && <NotificationBell />}
 
             {user ? (
               <div className="hidden sm:flex items-center gap-2">

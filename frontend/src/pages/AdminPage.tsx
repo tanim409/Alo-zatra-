@@ -72,6 +72,8 @@ export function AdminConsole() {
 
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [respReasons, setRespReasons] = useState<Record<string, string>>({});
+  const [propMonthly, setPropMonthly] = useState<Record<string, string>>({});
+  const [propOneTime, setPropOneTime] = useState<Record<string, string>>({});
   const [proofNotes, setProofNotes] = useState<Record<string, string>>({});
   const [verifyNote, setVerifyNote] = useState('Verified after document & community check');
   const [storyPiiChecked, setStoryPiiChecked] = useState(true);
@@ -259,9 +261,18 @@ export function AdminConsole() {
                       <strong>Support:</strong> {rr.support_type} • {rr.duration_months} months
                     </p>
                     <p>
-                      <strong>Cost:</strong>{' '}
-                      {rr.monthly_cost ? `৳${Number(rr.monthly_cost).toLocaleString()}/mo` : '—'} • Total:{' '}
-                      {rr.total_cost ? `৳${Number(rr.total_cost).toLocaleString()}` : '—'}
+                      <strong>Offered:</strong>{' '}
+                      {rr.offered_monthly_amount
+                        ? `৳${Number(rr.offered_monthly_amount).toLocaleString()}/mo`
+                        : ''}
+                      {rr.offered_monthly_amount && rr.offered_one_time_amount ? ' + ' : ''}
+                      {rr.offered_one_time_amount
+                        ? `৳${Number(rr.offered_one_time_amount).toLocaleString()} one-time`
+                        : ''}
+                      {!rr.offered_monthly_amount && !rr.offered_one_time_amount && rr.monthly_cost
+                        ? `৳${Number(rr.monthly_cost).toLocaleString()}/mo`
+                        : ''}{' '}
+                      • Total: ৳{Number(rr.offered_amount || rr.total_cost || 0).toLocaleString()}
                     </p>
                     <p>
                       <strong>Privacy consent:</strong> {rr.privacy_consent ? 'Yes' : 'No'}
@@ -272,17 +283,43 @@ export function AdminConsole() {
                       <strong>Note:</strong> {rr.note}
                     </p>
                   )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={100000}
+                      step={1}
+                      placeholder="Propose monthly BDT (optional)"
+                      value={propMonthly[rr.id] ?? ''}
+                      onChange={(e) =>
+                        setPropMonthly((prev) => ({ ...prev, [rr.id]: e.target.value }))
+                      }
+                      className="touch-target px-3 py-1.5 rounded-[10px] border border-border bg-card text-xs"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={100000}
+                      step={1}
+                      placeholder="Propose one-time BDT (optional)"
+                      value={propOneTime[rr.id] ?? ''}
+                      onChange={(e) =>
+                        setPropOneTime((prev) => ({ ...prev, [rr.id]: e.target.value }))
+                      }
+                      className="touch-target px-3 py-1.5 rounded-[10px] border border-border bg-card text-xs"
+                    />
+                  </div>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
-                      placeholder="Decision reason / note (required if rejecting)"
+                      placeholder="Note / reason (required to propose or reject)"
                       value={respReasons[rr.id] ?? ''}
                       onChange={(e) =>
                         setRespReasons((prev) => ({ ...prev, [rr.id]: e.target.value }))
                       }
                       className="touch-target flex-1 px-3 py-1.5 rounded-[10px] border border-border bg-card text-xs"
                     />
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() =>
@@ -299,6 +336,27 @@ export function AdminConsole() {
                         className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
                       >
                         Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void runAdminAction(async () => {
+                            const pm = propMonthly[rr.id]?.trim() ? Number(propMonthly[rr.id]) : null;
+                            const po = propOneTime[rr.id]?.trim() ? Number(propOneTime[rr.id]) : null;
+                            await apiFetch(`/admin/responsibility-requests/${rr.id}/review`, {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                decision: 'propose',
+                                proposed_monthly_amount: pm,
+                                proposed_one_time_amount: po,
+                                note: respReasons[rr.id] || '',
+                              }),
+                            });
+                          }, `Amount proposal sent for ${rr.case_code}.`)
+                        }
+                        className="touch-target px-4 py-2 rounded-[10px] border border-primary text-primary text-xs font-medium hover:bg-soft transition"
+                      >
+                        Propose amount
                       </button>
                       <button
                         type="button"

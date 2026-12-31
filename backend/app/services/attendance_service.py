@@ -23,6 +23,7 @@ from app.schemas.features import (
     TransferReviewRequest,
 )
 from app.services.case_service import get_case_by_code
+from app.services import notification_service
 
 
 def _enrich_attendance(db: Session, rec: AttendanceRecord) -> dict:
@@ -101,17 +102,19 @@ def record_attendance(
         status="pending",
     )
     db.add(record)
-
-    for adm in db.scalars(select(User).where(User.role == "admin")).all():
-        if adm.id != user.id:
-            db.add(
-                Notification(
-                    user_id=adm.id,
-                    case_id=case.id,
-                    title=f"Attendance submitted: {case.case_code}",
-                    message=f"Attendance for {month} ({days_present}/{days_open}) is awaiting admin approval.",
-                )
-            )
+    db.flush()
+    notification_service.enqueue_event(
+        db,
+        "proof_submitted",
+        f"attendance_submitted:{record.id}",
+        case_id=case.id,
+        actor_id=user.id,
+        payload={
+            "case_code": case.case_code,
+            "supporter_id": str(user.id),
+            "note": f"Attendance for {month} ({days_present}/{days_open}) is awaiting admin approval.",
+        },
+    )
 
     try:
         db.commit()
@@ -157,26 +160,19 @@ def review_attendance(
             )
         )
 
-        notify_ids = {case.submitted_by_id}
-        if case.responsible_supporter_id:
-            notify_ids.add(case.responsible_supporter_id)
-        for adm in db.scalars(select(User).where(User.role == "admin")).all():
-            notify_ids.add(adm.id)
-
-        title = (
-            f"Low Attendance Alert: {case.case_code}"
-            if alert_triggered
-            else f"Attendance approved: {case.case_code}"
-        )
-        msg = (
-            f"Attendance for {rec.month} was {rec.percentage}% (below 75%). Please follow up."
-            if alert_triggered
-            else f"Attendance for {rec.month} was approved ({rec.percentage}%)."
-        )
-        for uid in notify_ids:
-            db.add(Notification(user_id=uid, case_id=case.id, title=title, message=msg))
-
         if alert_triggered:
+            notification_service.enqueue_event(
+                db,
+                "attendance_low",
+                f"attendance_low:{rec.id}",
+                case_id=case.id,
+                actor_id=admin.id,
+                payload={
+                    "case_code": case.case_code,
+                    "supporter_id": str(case.responsible_supporter_id) if case.responsible_supporter_id else None,
+                    "note": f"Attendance for {rec.month} was {rec.percentage}% (below 75%). Please follow up.",
+                },
+            )
             barriers = case.barriers or []
             if case.primary_barrier == "child_working" or "child_working" in barriers:
                 db.add(
@@ -189,17 +185,33 @@ def review_attendance(
                         note=f"Attendance dropped to {rec.percentage}% in {rec.month}. Food support remains active.",
                     )
                 )
+        else:
+            notification_service.enqueue_event(
+                db,
+                "proof_approved",
+                f"attendance_approved:{rec.id}",
+                case_id=case.id,
+                actor_id=admin.id,
+                payload={
+                    "case_code": case.case_code,
+                    "supporter_id": str(rec.submitted_by_id or case.responsible_supporter_id) if (rec.submitted_by_id or case.responsible_supporter_id) else None,
+                    "note": f"Attendance for {rec.month} was approved ({rec.percentage}%).",
+                },
+            )
     else:
         rec.status = "rejected"
-        if rec.submitted_by_id and rec.submitted_by_id != admin.id:
-            db.add(
-                Notification(
-                    user_id=rec.submitted_by_id,
-                    case_id=case.id,
-                    title=f"Attendance rejected: {case.case_code}",
-                    message=req.note or f"Attendance submission for {rec.month} was rejected.",
-                )
-            )
+        notification_service.enqueue_event(
+            db,
+            "proof_rejected",
+            f"attendance_rejected:{rec.id}",
+            case_id=case.id,
+            actor_id=admin.id,
+            payload={
+                "case_code": case.case_code,
+                "supporter_id": str(rec.submitted_by_id or case.responsible_supporter_id) if (rec.submitted_by_id or case.responsible_supporter_id) else None,
+                "note": req.note or f"Attendance submission for {rec.month} was rejected.",
+            },
+        )
 
     db.commit()
     db.refresh(rec)
@@ -303,21 +315,18 @@ def create_transfer(
             note=f"Transfer requested to {req.to_district}: {req.reason}",
         )
     )
-    notify_ids = {case.submitted_by_id}
-    if case.responsible_supporter_id:
-        notify_ids.add(case.responsible_supporter_id)
-    for adm in db.scalars(select(User).where(User.role == "admin")).all():
-        notify_ids.add(adm.id)
-    notify_ids.discard(user.id)
-    for uid in notify_ids:
-        db.add(
-            Notification(
-                user_id=uid,
-                case_id=case.id,
-                title=f"Transfer requested: {case.case_code}",
-                message=f"Transfer requested from {case.district} to {req.to_district}.",
-            )
-        )
+    db.flush()
+    notification_service.enqueue_event(
+        db,
+        "transfer_requested",
+        f"transfer_requested:{transfer.id}",
+        case_id=case.id,
+        actor_id=user.id,
+        payload={
+            "case_code": case.case_code,
+            "note": f"Transfer requested from {case.district} to {req.to_district}.",
+        },
+    )
     try:
         db.commit()
     except IntegrityError:

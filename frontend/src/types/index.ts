@@ -230,6 +230,9 @@ export interface ChildReport {
 export interface NotificationItem {
   id: string;
   case_id?: string | null;
+  case_code?: string | null;
+  case_label?: string | null;
+  event_type?: string | null;
   title: string;
   message: string;
   is_read: boolean;
@@ -251,6 +254,16 @@ export interface ResponsibilityRequest {
   duration_months?: number;
   monthly_cost?: string | null;
   total_cost?: string | null;
+  offered_monthly_amount?: string | null;
+  offered_one_time_amount?: string | null;
+  offered_amount?: string | null;
+  proposed_monthly_amount?: string | null;
+  proposed_one_time_amount?: string | null;
+  proposed_amount?: string | null;
+  proposal_note?: string | null;
+  approved_monthly_amount?: string | null;
+  approved_one_time_amount?: string | null;
+  approved_amount?: string | null;
   privacy_consent?: boolean;
   note?: string | null;
   decision_reason?: string | null;

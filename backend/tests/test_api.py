@@ -261,6 +261,7 @@ def test_privacy_tiers_and_audit_log(client: TestClient):
             "occupation_or_org": "Test NGO",
             "support_type": "full",
             "duration_months": 12,
+            "offered_monthly_amount": 2000,
             "privacy_consent": True,
             "note": "We will support",
         },
@@ -278,6 +279,7 @@ def test_privacy_tiers_and_audit_log(client: TestClient):
             "occupation_or_org": "Test NGO",
             "support_type": "full",
             "duration_months": 12,
+            "offered_monthly_amount": 2000,
             "privacy_consent": True,
         },
         headers=supporter_headers,
@@ -541,6 +543,7 @@ def test_supporter_request_admin_sees_approves_supporter_sees_private_details(
             "occupation_or_org": "Alo Trust",
             "support_type": "full",
             "duration_months": 12,
+            "offered_monthly_amount": 2500,
             "privacy_consent": True,
         },
         headers=supporter_headers,
@@ -730,6 +733,7 @@ def test_supporter_tabs_unverified_isolation_and_auto_move_to_track(client: Test
             "occupation_or_org": "NGO",
             "support_type": "full",
             "duration_months": 6,
+            "offered_monthly_amount": 1500,
             "privacy_consent": True,
         },
         headers=sup1_h,
@@ -748,3 +752,170 @@ def test_supporter_tabs_unverified_isolation_and_auto_move_to_track(client: Test
     assert any(c["case_code"] == code for c in client.get("/cases/mine", headers=sup1_h).json())
     assert client.get(f"/cases/{code}", headers=sup2_h).status_code == 404
     assert client.get(f"/cases/{code}", headers=sup1_h).status_code == 200
+
+
+def test_responsibility_offer_propose_accept_decline_reject(client: TestClient):
+    fam_h = _login(client, "family@test.org")
+    sup_h = _login(client, "supporter@test.org")
+    admin_h = _login(client, "admin@test.org")
+
+    created = client.post(
+        "/cases",
+        json={
+            "child_name": "Offer Child",
+            "nickname": "Oli",
+            "age": 9,
+            "gender": "boy",
+            "district": "dhaka",
+            "upazila": "Mirpur",
+            "address": "House 1, Mirpur",
+            "guardian_phone": "+8801744000888",
+            "target_class": "Class 3",
+            "primary_barrier": "cost",
+            "barriers": ["cost"],
+            "has_birth_certificate": False,
+            "needs": [{"need_type": "books"}],
+        },
+        headers=fam_h,
+    ).json()
+    code = created["case_code"]
+    client.post(
+        f"/cases/{code}/verify",
+        json={"decision": "verify", "note": "Verified", "story_pii_checked": True},
+        headers=admin_h,
+    )
+
+    # 1. No amount offered -> blocked (422)
+    r_no_amt = client.post(
+        f"/cases/{code}/responsibility",
+        json={
+            "full_name": "Sup One",
+            "phone": "+8801800000222",
+            "occupation_or_org": "Alo Trust",
+            "support_type": "full",
+            "duration_months": 6,
+            "privacy_consent": True,
+        },
+        headers=sup_h,
+    )
+    assert r_no_amt.status_code == 422
+
+    # 2. Valid offer saved as pending (does not assign case)
+    r_offer = client.post(
+        f"/cases/{code}/responsibility",
+        json={
+            "full_name": "Sup One",
+            "phone": "+8801800000222",
+            "occupation_or_org": "Alo Trust",
+            "support_type": "full",
+            "duration_months": 6,
+            "offered_monthly_amount": 1500,
+            "offered_one_time_amount": 2000,
+            "privacy_consent": True,
+        },
+        headers=sup_h,
+    )
+    assert r_offer.status_code == 201
+    req_id = r_offer.json()["id"]
+    assert r_offer.json()["status"] == "pending"
+    assert float(r_offer.json()["offered_amount"]) == 11000.0  # 2000 + 1500*6
+    assert r_offer.json()["approved_amount"] is None
+    assert client.get(f"/cases/{code}", headers=sup_h).json()["status"] == "verified"
+
+    # 3. Admin proposes different amount with note -> supporter notified, case STILL not assigned
+    r_prop = client.post(
+        f"/admin/responsibility-requests/{req_id}/review",
+        json={
+            "decision": "propose",
+            "proposed_monthly_amount": 2000,
+            "proposed_one_time_amount": 2000,
+            "note": "Needs extra for transport",
+        },
+        headers=admin_h,
+    )
+    assert r_prop.status_code == 200
+    assert r_prop.json()["status"] == "proposed"
+    assert float(r_prop.json()["proposed_amount"]) == 14000.0
+    assert client.get(f"/cases/{code}", headers=sup_h).json()["status"] == "verified"
+    sup_notifs = client.get("/notifications", headers=sup_h).json()
+    assert any("Amount proposal" in n["title"] and code in n["title"] for n in sup_notifs)
+
+    # 4. Supporter declines proposal -> case remains unassigned
+    r_dec = client.post(
+        f"/cases/{code}/responsibility/respond",
+        json={"decision": "decline", "note": "Over budget"},
+        headers=sup_h,
+    )
+    assert r_dec.status_code == 200
+    assert r_dec.json()["status"] == "declined"
+    assert client.get(f"/cases/{code}", headers=sup_h).json()["status"] == "verified"
+
+    # 5. Re-offer -> admin rejects with reason
+    r_offer2 = client.post(
+        f"/cases/{code}/responsibility",
+        json={
+            "full_name": "Sup One",
+            "phone": "+8801800000222",
+            "occupation_or_org": "Alo Trust",
+            "support_type": "full",
+            "duration_months": 6,
+            "offered_monthly_amount": 1000,
+            "privacy_consent": True,
+        },
+        headers=sup_h,
+    )
+    assert r_offer2.status_code == 201
+    r_rej = client.post(
+        f"/admin/responsibility-requests/{r_offer2.json()['id']}/review",
+        json={"decision": "reject", "note": "Too low"},
+        headers=admin_h,
+    )
+    assert r_rej.status_code == 200
+    assert r_rej.json()["status"] == "rejected"
+
+    # 6. Re-offer -> admin proposes -> supporter accepts -> approved_amount stored separately, Track & private details revealed
+    r_offer3 = client.post(
+        f"/cases/{code}/responsibility",
+        json={
+            "full_name": "Sup One",
+            "phone": "+8801800000222",
+            "occupation_or_org": "Alo Trust",
+            "support_type": "full",
+            "duration_months": 6,
+            "offered_monthly_amount": 1500,
+            "privacy_consent": True,
+        },
+        headers=sup_h,
+    )
+    assert r_offer3.status_code == 201
+    req3_id = r_offer3.json()["id"]
+    assert (
+        client.post(
+            f"/admin/responsibility-requests/{req3_id}/review",
+            json={
+                "decision": "propose",
+                "proposed_monthly_amount": 2000,
+                "note": "Standard monthly support",
+            },
+            headers=admin_h,
+        ).status_code
+        == 200
+    )
+    r_acc = client.post(
+        f"/cases/{code}/responsibility/respond",
+        json={"decision": "accept"},
+        headers=sup_h,
+    )
+    assert r_acc.status_code == 200
+    assert r_acc.json()["status"] == "approved"
+    assert float(r_acc.json()["offered_amount"]) == 9000.0
+    assert float(r_acc.json()["approved_amount"]) == 12000.0
+
+    # Summary visible to supporter, family, and admin; private details revealed to supporter
+    sup_detail = client.get(f"/cases/{code}", headers=sup_h).json()
+    assert sup_detail["status"] == "accepted"
+    assert sup_detail["visibility_level"] == "approved_identity"
+    assert sup_detail["child_name"] == "Offer Child"
+    for hdrs in (sup_h, fam_h, admin_h):
+        summary = client.get(f"/cases/{code}/responsibility/summary", headers=hdrs).json()
+        assert float(summary["approved_amount"]) == 12000.0

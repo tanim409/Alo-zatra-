@@ -29,6 +29,7 @@ from app.schemas.case import (
     CaseQuestionReply,
     CaseUpdateRequest,
     ResponsibilityRequestCreate,
+    ResponsibilityRespondRequest,
     ResponsibilityReviewRequest,
     SchoolConfirmRequest,
     VerifyCaseRequest,
@@ -545,7 +546,7 @@ def request_responsibility(
         select(ResponsibilityRequest).where(
             ResponsibilityRequest.case_id == case.id,
             ResponsibilityRequest.supporter_id == user.id,
-            ResponsibilityRequest.status == "pending",
+            ResponsibilityRequest.status.in_(["pending", "proposed"]),
         )
     )
     if existing_pending:
@@ -554,47 +555,21 @@ def request_responsibility(
             detail="You already have a pending responsibility request for this case",
         )
 
-    if req.support_type == "selected_needs" and not req.selected_need_ids:
+    offered_monthly = req.offered_monthly_amount or 0
+    offered_one_time = req.offered_one_time_amount or 0
+    if offered_monthly <= 0 and offered_one_time <= 0:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Select at least one need when choosing selected needs",
+            detail="Please offer a monthly amount and/or a one-time amount (at least one is required)",
         )
+    total_offered = offered_one_time + (offered_monthly * req.duration_months)
 
-    # Calculate monthly & total cost on the server from the selected needs
-    selected_set = set(req.selected_need_ids)
-    relevant_needs = [
-        n
-        for n in case.needs
-        if req.support_type == "full" or str(n.id) in selected_set
-    ]
-    if req.support_type == "selected_needs" and not relevant_needs:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Selected needs do not match any need on this case",
-        )
-    if not relevant_needs and not case.estimated_monthly_cost:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="At least one need must be selected",
-        )
-
-    monthly_sum = sum(
-        (n.amount_required for n in relevant_needs if n.frequency == "monthly" or n.need_type == "food_support"),
-        0,
-    )
-    one_time_sum = sum(
-        (n.amount_required for n in relevant_needs if n.frequency != "monthly" and n.need_type != "food_support"),
-        0,
-    )
-    if req.support_type == "full" and monthly_sum == 0 and case.estimated_monthly_cost:
-        monthly_sum = case.estimated_monthly_cost
-    total_cost = one_time_sum + (monthly_sum * req.duration_months)
-    if total_cost <= 0:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="At least one need with positive cost must be selected",
-        )
-    effective_monthly = monthly_sum if monthly_sum > 0 else round(total_cost / req.duration_months, 2)
+    offer_parts = []
+    if offered_monthly > 0:
+        offer_parts.append(f"৳{offered_monthly:,}/mo × {req.duration_months} mo")
+    if offered_one_time > 0:
+        offer_parts.append(f"৳{offered_one_time:,} one-time")
+    offer_label = " + ".join(offer_parts)
 
     rr = ResponsibilityRequest(
         case_id=case.id,
@@ -606,8 +581,11 @@ def request_responsibility(
         support_type=req.support_type,
         selected_need_ids=req.selected_need_ids,
         duration_months=req.duration_months,
-        monthly_cost=effective_monthly,
-        total_cost=total_cost,
+        monthly_cost=offered_monthly if offered_monthly > 0 else None,
+        total_cost=total_offered,
+        offered_monthly_amount=offered_monthly if offered_monthly > 0 else None,
+        offered_one_time_amount=offered_one_time if offered_one_time > 0 else None,
+        offered_amount=total_offered,
         privacy_consent=req.privacy_consent,
         note=req.note,
     )
@@ -619,7 +597,7 @@ def request_responsibility(
         case.status,
         case.status,
         user,
-        f"Supporter {req.full_name.strip()} requested responsibility",
+        f"Supporter {req.full_name.strip()} requested responsibility (offer: {offer_label})",
     )
 
     admins = db.scalars(select(User).where(User.role == "admin")).all()
@@ -629,7 +607,7 @@ def request_responsibility(
             admin.id,
             case.id,
             f"Responsibility request for {case.case_code}",
-            f"{req.full_name} ({req.occupation_or_org}) requested responsibility for {case.case_code}.",
+            f"{req.full_name} ({req.occupation_or_org}) offered {offer_label} for {case.case_code}.",
         )
     _create_notification(
         db,
@@ -668,7 +646,7 @@ def cancel_responsibility_request(
         select(ResponsibilityRequest).where(
             ResponsibilityRequest.case_id == case.id,
             ResponsibilityRequest.supporter_id == user.id,
-            ResponsibilityRequest.status == "pending",
+            ResponsibilityRequest.status.in_(["pending", "proposed"]),
         )
     )
     if not rr:
@@ -681,14 +659,55 @@ def cancel_responsibility_request(
         select(ResponsibilityRequest).where(
             ResponsibilityRequest.case_id == case.id,
             ResponsibilityRequest.id != rr.id,
-            ResponsibilityRequest.status == "pending",
+            ResponsibilityRequest.status.in_(["pending", "proposed"]),
         )
     )
     if not other_pending and case.responsibility_status == "requested":
         case.responsibility_status = "none"
+    _record_status_event(
+        db,
+        case,
+        case.status,
+        case.status,
+        user,
+        "Supporter cancelled responsibility request",
+    )
     db.commit()
     db.refresh(rr)
-    return rr
+    return _enrich_resp_req(db, rr)
+
+
+def get_approved_responsibility_summary(db: Session, user: User, case_code: str) -> dict | None:
+    case = get_case_by_code(db, case_code, viewer=user, enforce_visibility=True)
+    is_allowed = (
+        user.role == "admin"
+        or case.submitted_by_id == user.id
+        or case.responsible_supporter_id == user.id
+    )
+    if not is_allowed:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+    rr = db.scalar(
+        select(ResponsibilityRequest)
+        .where(
+            ResponsibilityRequest.case_id == case.id,
+            ResponsibilityRequest.status == "approved",
+        )
+        .order_by(ResponsibilityRequest.reviewed_at.desc())
+        .limit(1)
+    )
+    if not rr:
+        return None
+    sup = db.get(User, rr.supporter_id)
+    return {
+        "supporter_name": (sup.organization_name or sup.full_name) if sup else rr.full_name,
+        "duration_months": rr.duration_months,
+        "offered_monthly_amount": rr.offered_monthly_amount,
+        "offered_one_time_amount": rr.offered_one_time_amount,
+        "offered_amount": rr.offered_amount,
+        "approved_monthly_amount": rr.approved_monthly_amount,
+        "approved_one_time_amount": rr.approved_one_time_amount,
+        "approved_amount": rr.approved_amount,
+    }
 
 
 def _enrich_resp_req(db: Session, rr: ResponsibilityRequest) -> dict:
@@ -717,6 +736,84 @@ def list_responsibility_requests(db: Session, status_filter: str | None = "pendi
     return [_enrich_resp_req(db, rr) for rr in db.scalars(stmt).all()]
 
 
+def _approve_responsibility_record(
+    db: Session,
+    case: ChildCase,
+    rr: ResponsibilityRequest,
+    actor: User,
+    approved_monthly,
+    approved_one_time,
+    approved_total,
+    note: str | None,
+    linked_school_id: uuid.UUID | None = None,
+) -> None:
+    if case.responsible_supporter_id is not None and case.responsibility_status == "approved":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Case already has an approved responsible supporter",
+        )
+    now = datetime.now(timezone.utc)
+    rr.status = "approved"
+    rr.approved_monthly_amount = approved_monthly
+    rr.approved_one_time_amount = approved_one_time
+    rr.approved_amount = approved_total
+    rr.reviewed_at = now
+    case.responsible_supporter_id = rr.supporter_id
+    case.responsibility_status = "approved"
+    if linked_school_id:
+        case.linked_school_id = linked_school_id
+    parts = []
+    if approved_monthly:
+        parts.append(f"৳{int(approved_monthly):,}/mo × {rr.duration_months} mo")
+    if approved_one_time:
+        parts.append(f"৳{int(approved_one_time):,} one-time")
+    amt_text = " + ".join(parts) if parts else f"৳{int(approved_total or 0):,}"
+    if case.status != "accepted":
+        _transition_status(
+            db,
+            case,
+            "accepted",
+            actor,
+            note or f"Responsibility approved ({amt_text})",
+        )
+    else:
+        _record_status_event(
+            db,
+            case,
+            case.status,
+            case.status,
+            actor,
+            note or f"Responsibility approved ({amt_text})",
+        )
+    # Reject other pending or proposed requests for this case
+    others = db.scalars(
+        select(ResponsibilityRequest).where(
+            ResponsibilityRequest.case_id == case.id,
+            ResponsibilityRequest.id != rr.id,
+            ResponsibilityRequest.status.in_(["pending", "proposed"]),
+        )
+    ).all()
+    for other in others:
+        other.status = "rejected"
+        other.reviewed_by_id = actor.id
+        other.reviewed_at = now
+
+    _create_notification(
+        db,
+        rr.supporter_id,
+        case.id,
+        f"Responsibility approved: {case.case_code}",
+        f"You are now the approved responsible supporter for {case.case_code} ({amt_text}).",
+    )
+    _create_notification(
+        db,
+        case.submitted_by_id,
+        case.id,
+        f"Supporter assigned: {case.case_code}",
+        f"A verified supporter has taken responsibility for {case.case_code} ({amt_text}).",
+    )
+
+
 def review_responsibility(
     db: Session, admin: User, request_id: uuid.UUID, req: ResponsibilityReviewRequest
 ) -> ResponsibilityRequest:
@@ -742,50 +839,56 @@ def review_responsibility(
     rr.decision_reason = req.note
 
     if req.decision == "approve":
-        if case.responsible_supporter_id is not None and case.responsibility_status == "approved":
+        _approve_responsibility_record(
+            db,
+            case,
+            rr,
+            admin,
+            approved_monthly=rr.offered_monthly_amount,
+            approved_one_time=rr.offered_one_time_amount,
+            approved_total=rr.offered_amount or rr.total_cost,
+            note=req.note,
+            linked_school_id=req.linked_school_id,
+        )
+    elif req.decision == "propose":
+        pm = req.proposed_monthly_amount or 0
+        po = req.proposed_one_time_amount or 0
+        if pm <= 0 and po <= 0:
             raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Case already has an approved responsible supporter",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Please provide a proposed monthly or one-time amount",
             )
-        rr.status = "approved"
-        case.responsible_supporter_id = rr.supporter_id
-        case.responsibility_status = "approved"
-        if req.linked_school_id:
-            case.linked_school_id = req.linked_school_id
-        if case.status != "accepted":
-            _transition_status(
-                db,
-                case,
-                "accepted",
-                admin,
-                req.note or "Supporter responsibility approved",
+        if not req.note or not req.note.strip():
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Please include a note explaining the proposed amount",
             )
-        # Reject other pending requests for this case
-        others = db.scalars(
-            select(ResponsibilityRequest).where(
-                ResponsibilityRequest.case_id == case.id,
-                ResponsibilityRequest.id != rr.id,
-                ResponsibilityRequest.status == "pending",
-            )
-        ).all()
-        for other in others:
-            other.status = "rejected"
-            other.reviewed_by_id = admin.id
-            other.reviewed_at = now
-
+        pt = po + (pm * rr.duration_months)
+        rr.status = "proposed"
+        rr.proposed_monthly_amount = pm if pm > 0 else None
+        rr.proposed_one_time_amount = po if po > 0 else None
+        rr.proposed_amount = pt
+        rr.proposal_note = req.note.strip()
+        parts = []
+        if pm > 0:
+            parts.append(f"৳{pm:,}/mo × {rr.duration_months} mo")
+        if po > 0:
+            parts.append(f"৳{po:,} one-time")
+        prop_text = " + ".join(parts)
+        _record_status_event(
+            db,
+            case,
+            case.status,
+            case.status,
+            admin,
+            f"Admin proposed different responsibility amount ({prop_text}): {req.note.strip()}",
+        )
         _create_notification(
             db,
             rr.supporter_id,
             case.id,
-            f"Responsibility approved: {case.case_code}",
-            f"You are now the approved responsible supporter for {case.case_code}.",
-        )
-        _create_notification(
-            db,
-            case.submitted_by_id,
-            case.id,
-            f"Supporter assigned: {case.case_code}",
-            f"A verified supporter has taken responsibility for {case.case_code}.",
+            f"Amount proposal: {case.case_code}",
+            f"Admin proposed {prop_text}. {req.note.strip()} Please accept or decline.",
         )
     else:
         rr.status = "rejected"
@@ -794,7 +897,7 @@ def review_responsibility(
                 select(ResponsibilityRequest).where(
                     ResponsibilityRequest.case_id == case.id,
                     ResponsibilityRequest.id != rr.id,
-                    ResponsibilityRequest.status == "pending",
+                    ResponsibilityRequest.status.in_(["pending", "proposed"]),
                 )
             )
             if not other_pending:
@@ -822,6 +925,74 @@ def review_responsibility(
             req.note or "A supporter responsibility request was declined by admin.",
         )
 
+    db.commit()
+    db.refresh(rr)
+    return _enrich_resp_req(db, rr)
+
+
+def respond_to_proposal(
+    db: Session, user: User, case_code: str, req: ResponsibilityRespondRequest
+) -> dict:
+    case = get_case_by_code(db, case_code)
+    rr = db.scalar(
+        select(ResponsibilityRequest).where(
+            ResponsibilityRequest.case_id == case.id,
+            ResponsibilityRequest.supporter_id == user.id,
+            ResponsibilityRequest.status == "proposed",
+        )
+    )
+    if not rr:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No amount proposal waiting for your response",
+        )
+    if req.decision == "accept":
+        _approve_responsibility_record(
+            db,
+            case,
+            rr,
+            user,
+            approved_monthly=rr.proposed_monthly_amount,
+            approved_one_time=rr.proposed_one_time_amount,
+            approved_total=rr.proposed_amount,
+            note=req.note or "Supporter accepted admin's proposed amount",
+        )
+        for admin in db.scalars(select(User).where(User.role == "admin")).all():
+            _create_notification(
+                db,
+                admin.id,
+                case.id,
+                f"Proposal accepted: {case.case_code}",
+                f"{rr.full_name or user.full_name} accepted the proposed amount for {case.case_code}.",
+            )
+    else:
+        rr.status = "declined"
+        rr.decision_reason = req.note or "Supporter declined proposed amount"
+        other_pending = db.scalar(
+            select(ResponsibilityRequest).where(
+                ResponsibilityRequest.case_id == case.id,
+                ResponsibilityRequest.id != rr.id,
+                ResponsibilityRequest.status.in_(["pending", "proposed"]),
+            )
+        )
+        if not other_pending and case.responsibility_status == "requested":
+            case.responsibility_status = "none"
+        _record_status_event(
+            db,
+            case,
+            case.status,
+            case.status,
+            user,
+            f"Supporter declined proposed amount: {req.note or 'No reason provided'}",
+        )
+        for admin in db.scalars(select(User).where(User.role == "admin")).all():
+            _create_notification(
+                db,
+                admin.id,
+                case.id,
+                f"Proposal declined: {case.case_code}",
+                f"{rr.full_name or user.full_name} declined the proposed amount for {case.case_code}.",
+            )
     db.commit()
     db.refresh(rr)
     return _enrich_resp_req(db, rr)

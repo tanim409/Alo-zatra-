@@ -17,6 +17,7 @@ from app.models.case import (
 )
 from app.models.notification import Notification
 from app.models.user import User
+from app.services import notification_service
 from app.schemas.features import (
     ActionTaskUpdateRequest,
     FoodDeliveryUpdateRequest,
@@ -109,22 +110,18 @@ def create_item_pledge(
         )
     )
 
-    notify_ids = {case.submitted_by_id}
-    if case.responsible_supporter_id:
-        notify_ids.add(case.responsible_supporter_id)
-    for adm in db.scalars(select(User).where(User.role == "admin")).all():
-        notify_ids.add(adm.id)
-    notify_ids.discard(user.id)
-
-    for uid in notify_ids:
-        db.add(
-            Notification(
-                user_id=uid,
-                case_id=case.id,
-                title=f"New item pledge on {case.case_code}",
-                message=f"Pledged ৳{req.amount} towards {need.need_type}.",
-            )
-        )
+    notification_service.enqueue_event(
+        db,
+        "item_pledge",
+        f"item_pledge:{pledge.id}",
+        case_id=case.id,
+        actor_id=user.id,
+        payload={
+            "case_code": case.case_code,
+            "supporter_id": str(user.id),
+            "note": f"Pledged ৳{req.amount} towards {need.need_type}.",
+        },
+    )
     db.commit()
     db.refresh(pledge)
     return pledge
@@ -208,19 +205,18 @@ def create_food_pledge(
             note=f"Monthly food support pledged ({req.months_count} months): {req.items_description}",
         )
     )
-    notify_ids = {case.submitted_by_id}
-    for adm in db.scalars(select(User).where(User.role == "admin")).all():
-        notify_ids.add(adm.id)
-    notify_ids.discard(user.id)
-    for uid in notify_ids:
-        db.add(
-            Notification(
-                user_id=uid,
-                case_id=case.id,
-                title=f"Food support pledged on {case.case_code}",
-                message=f"Monthly food support pledged for {req.months_count} months.",
-            )
-        )
+    notification_service.enqueue_event(
+        db,
+        "food_pledge",
+        f"food_pledge:{pledge.id}",
+        case_id=case.id,
+        actor_id=user.id,
+        payload={
+            "case_code": case.case_code,
+            "supporter_id": str(user.id),
+            "note": f"Monthly food support pledged for {req.months_count} months.",
+        },
+    )
 
     try:
         db.commit()

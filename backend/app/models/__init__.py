@@ -20,7 +20,7 @@ from app.models.chat import (
     ChatToolLog,
 )
 from app.models.lookup import Barrier, District, NeedType
-from app.models.notification import ChildReport, Notification
+from app.models.notification import ChildReport, Notification, NotificationOutbox
 from app.models.user import User
 
 __all__ = [
@@ -45,6 +45,7 @@ __all__ = [
     "ItemPledge",
     "NeedType",
     "Notification",
+    "NotificationOutbox",
     "ResponsibilityRequest",
     "User",
 ]

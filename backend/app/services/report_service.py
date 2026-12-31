@@ -16,6 +16,7 @@ from app.schemas.features import (
     ChildReportOut,
 )
 from app.services.case_service import create_case
+from app.services import notification_service
 
 
 RATE_LIMIT_MAX_REPORTS = 5
@@ -51,16 +52,19 @@ def create_child_report(
         status="open",
     )
     db.add(report)
-    for adm in db.scalars(select(User).where(User.role == "admin")).all():
-        if adm.id != user.id:
-            db.add(
-                Notification(
-                    user_id=adm.id,
-                    case_id=None,
-                    title=f"New child report in {req.district}",
-                    message=req.description.strip()[:120],
-                )
-            )
+    db.flush()
+    notification_service.enqueue_event(
+        db,
+        "report_submitted",
+        f"report_submitted:{report.id}",
+        case_id=None,
+        actor_id=user.id,
+        payload={
+            "reporter_id": str(user.id),
+            "title": f"New child report in {req.district}",
+            "message": req.description.strip()[:120],
+        },
+    )
     db.commit()
     db.refresh(report)
     return report
@@ -262,15 +266,17 @@ def check_unclaimed_cases(db: Session) -> list[ChildCase]:
         if case.unclaimed_alerted_at is None:
             case.unclaimed_alerted_at = now
             dirty = True
-            for admin in admins:
-                db.add(
-                    Notification(
-                        user_id=admin.id,
-                        case_id=case.id,
-                        title=f"Unclaimed case (>7 days): {case.case_code}",
-                        message=f"Verified case {case.case_code} in {case.district} has had no responsible supporter for 7+ days.",
-                    )
-                )
+            notification_service.enqueue_event(
+                db,
+                "unclaimed_7d",
+                f"unclaimed_7d:{case.id}",
+                case_id=case.id,
+                actor_id=None,
+                payload={
+                    "case_code": case.case_code,
+                    "note": f"Verified case {case.case_code} in {case.district} has had no responsible supporter for 7+ days.",
+                },
+            )
     if dirty:
         db.commit()
     return cases

@@ -72,8 +72,20 @@ export function CaseDetailPage() {
   const [respSupportType, setRespSupportType] = useState<'full' | 'selected_needs'>('full');
   const [respSelectedNeeds, setRespSelectedNeeds] = useState<string[]>([]);
   const [respDuration, setRespDuration] = useState('12');
+  const [respOfferedMonthly, setRespOfferedMonthly] = useState('');
+  const [respOfferedOneTime, setRespOfferedOneTime] = useState('');
   const [respNote, setRespNote] = useState('');
   const [respConsent, setRespConsent] = useState(false);
+  const [approvedSummary, setApprovedSummary] = useState<{
+    supporter_name?: string | null;
+    duration_months: number;
+    offered_monthly_amount?: string | null;
+    offered_one_time_amount?: string | null;
+    offered_amount?: string | null;
+    approved_monthly_amount?: string | null;
+    approved_one_time_amount?: string | null;
+    approved_amount?: string | null;
+  } | null>(null);
   const [foodItems, setFoodItems] = useState('20kg rice, 3kg lentils, 2L oil');
   const [foodMonths, setFoodMonths] = useState('3');
   const [showFoodModal, setShowFoodModal] = useState(false);
@@ -105,14 +117,16 @@ export function CaseDetailPage() {
       setFoodPledges(fp);
       setAttendance(att);
       if (user) {
-        const [tr, mineResp, qs, confs] = await Promise.all([
+        const [tr, mineResp, qs, confs, appSum] = await Promise.all([
           apiFetch<CaseTransfer[]>(`/cases/${code}/transfers`).catch(() => []),
           apiFetch<ResponsibilityRequest | null>(`/cases/${code}/responsibility/mine`).catch(() => null),
           apiFetch<CaseQuestion[]>(`/cases/${code}/questions`).catch(() => []),
           apiFetch<CaseConfirmation[]>(`/cases/${code}/confirmations`).catch(() => []),
+          apiFetch<typeof approvedSummary>(`/cases/${code}/responsibility/summary`).catch(() => null),
         ]);
         setTransfers(tr);
         setMyRespReq(mineResp);
+        setApprovedSummary(appSum);
         setQuestions(qs);
         setConfirmations(confs);
       }
@@ -585,6 +599,112 @@ export function CaseDetailPage() {
         )}
       </section>
 
+      {/* Approved responsibility summary (visible to approved supporter, family, admin) */}
+      {approvedSummary && (
+        <section className="p-6 rounded-2xl border border-primary/30 bg-soft space-y-2">
+          <h2 className="text-lg font-bold text-primary">
+            {lang === 'bn' ? 'অনুমোদিত দায়িত্ব ও অর্থ' : 'Approved Responsibility'}
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+            <div className="p-3 rounded-xl bg-card border border-border">
+              <p className="text-xs text-muted">Supporter</p>
+              <p className="font-semibold">{approvedSummary.supporter_name || 'Verified Supporter'}</p>
+            </div>
+            <div className="p-3 rounded-xl bg-card border border-border">
+              <p className="text-xs text-muted">Approved amount</p>
+              <p className="font-bold text-primary">
+                {approvedSummary.approved_monthly_amount
+                  ? `৳${Number(approvedSummary.approved_monthly_amount).toLocaleString()}/mo`
+                  : ''}
+                {approvedSummary.approved_monthly_amount && approvedSummary.approved_one_time_amount
+                  ? ' + '
+                  : ''}
+                {approvedSummary.approved_one_time_amount
+                  ? `৳${Number(approvedSummary.approved_one_time_amount).toLocaleString()} one-time`
+                  : ''}
+              </p>
+              <p className="text-[11px] text-muted mt-0.5">
+                Total ({approvedSummary.duration_months} mo): ৳
+                {Number(approvedSummary.approved_amount || 0).toLocaleString()}
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-card border border-border">
+              <p className="text-xs text-muted">Duration</p>
+              <p className="font-semibold">{approvedSummary.duration_months} months</p>
+            </div>
+          </div>
+          <p className="text-xs text-muted">
+            {lang === 'bn'
+              ? 'দ্রষ্টব্য: দায়িত্বের এই অর্থ আলাদা; নিচের "সাহায্য করুন" প্রতিশ্রুতির সাথে দুইবার গণনা করা হয় না।'
+              : 'Note: Responsibility support is tracked separately from individual item pledges.'}
+          </p>
+        </section>
+      )}
+
+      {/* Supporter proposal Accept/Decline banner */}
+      {user?.role === 'supporter' && myRespReq?.status === 'proposed' && (
+        <section className="p-6 rounded-2xl border border-[#F3D1B0] bg-[#FFF5EB] space-y-3">
+          <h2 className="text-lg font-bold text-[#9A4B16]">
+            {lang === 'bn' ? 'অ্যাডমিনের নতুন প্রস্তাব' : 'Admin Proposed a Different Amount'}
+          </h2>
+          <p className="text-sm text-text">
+            {myRespReq.proposed_monthly_amount
+              ? `৳${Number(myRespReq.proposed_monthly_amount).toLocaleString()}/mo × ${myRespReq.duration_months} mo`
+              : ''}
+            {myRespReq.proposed_monthly_amount && myRespReq.proposed_one_time_amount ? ' + ' : ''}
+            {myRespReq.proposed_one_time_amount
+              ? `৳${Number(myRespReq.proposed_one_time_amount).toLocaleString()} one-time`
+              : ''}{' '}
+            (Total: ৳{Number(myRespReq.proposed_amount || 0).toLocaleString()})
+          </p>
+          {myRespReq.proposal_note && (
+            <p className="text-xs text-muted">
+              <strong>Note:</strong> {myRespReq.proposal_note}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={busyKey !== null}
+              onClick={() =>
+                void runAction(
+                  'resp-accept',
+                  async () => {
+                    await apiFetch(`/cases/${item.case_code}/responsibility/respond`, {
+                      method: 'POST',
+                      body: JSON.stringify({ decision: 'accept' }),
+                    });
+                  },
+                  'Proposal accepted! Case moved to Track.'
+                )
+              }
+              className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60"
+            >
+              {lang === 'bn' ? 'প্রস্তাব গ্রহণ করুন' : 'Accept proposal'}
+            </button>
+            <button
+              type="button"
+              disabled={busyKey !== null}
+              onClick={() =>
+                void runAction(
+                  'resp-decline',
+                  async () => {
+                    await apiFetch(`/cases/${item.case_code}/responsibility/respond`, {
+                      method: 'POST',
+                      body: JSON.stringify({ decision: 'decline' }),
+                    });
+                  },
+                  'Proposal declined.'
+                )
+              }
+              className="touch-target px-4 py-2 rounded-[10px] border border-[#F5C2C2] bg-card text-[#8F2424] text-sm font-medium hover:bg-[#FDECEC] disabled:opacity-60"
+            >
+              {lang === 'bn' ? 'প্রত্যাখ্যান করুন' : 'Decline'}
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* What responsibility means card */}
       <section className="p-6 rounded-2xl border border-border bg-soft space-y-3">
         <h2 className="text-lg font-bold text-primary">
@@ -789,6 +909,8 @@ export function CaseDetailPage() {
               void runAction(
                 'resp-req',
                 async () => {
+                  const monthlyVal = respOfferedMonthly.trim() ? Number(respOfferedMonthly) : null;
+                  const oneTimeVal = respOfferedOneTime.trim() ? Number(respOfferedOneTime) : null;
                   await apiFetch(`/cases/${item.case_code}/responsibility`, {
                     method: 'POST',
                     body: JSON.stringify({
@@ -798,13 +920,17 @@ export function CaseDetailPage() {
                       support_type: respSupportType,
                       selected_need_ids: respSupportType === 'selected_needs' ? respSelectedNeeds : [],
                       duration_months: Number(respDuration),
+                      offered_monthly_amount: monthlyVal,
+                      offered_one_time_amount: oneTimeVal,
                       note: respNote || null,
                       privacy_consent: respConsent,
                     }),
                   });
+                  setRespOfferedMonthly('');
+                  setRespOfferedOneTime('');
                   setShowRespModal(false);
                 },
-                'Responsibility request submitted for admin approval.'
+                'Responsibility request submitted as pending for admin review.'
               );
             }}
             className="w-full max-w-lg p-6 rounded-2xl border border-border bg-card shadow-xl space-y-4 my-8"
@@ -908,32 +1034,56 @@ export function CaseDetailPage() {
               />
             </div>
 
-            {/* Monthly and total cost preview */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl border border-primary/25 bg-soft/40">
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  {lang === 'bn' ? 'মাসিক কত টাকা দিতে চান? (১-১,০০,০০০)' : 'Monthly offer (BDT, 1–100000)'}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100000}
+                  step={1}
+                  value={respOfferedMonthly}
+                  onChange={(e) => setRespOfferedMonthly(e.target.value)}
+                  className="touch-target w-full px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">
+                  {lang === 'bn' ? 'এককালীন কত টাকা দিতে চান? (১-১,০০,০০০)' : 'One-time offer (BDT, 1–100000)'}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100000}
+                  step={1}
+                  value={respOfferedOneTime}
+                  onChange={(e) => setRespOfferedOneTime(e.target.value)}
+                  className="touch-target w-full px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
+                />
+              </div>
+              <p className="sm:col-span-2 text-[11px] text-muted">
+                {lang === 'bn'
+                  ? 'মাসিক বা এককালীন — অন্তত একটি পরিমাণ লিখুন (পূর্ণ সংখ্যা)।'
+                  : 'Enter at least one whole-number amount (monthly and/or one-time).'}
+              </p>
+            </div>
+
+            {/* Offered total preview */}
             {(() => {
               const months = Math.max(1, Number(respDuration) || 1);
-              const relevant = item.needs.filter(
-                (n) => respSupportType === 'full' || respSelectedNeeds.includes(n.id)
-              );
-              const monthly = relevant
-                .filter((n) => n.frequency === 'monthly' || n.need_type === 'food_support')
-                .reduce((acc, n) => acc + Number(n.amount_required), 0);
-              const oneTime = relevant
-                .filter((n) => n.frequency !== 'monthly' && n.need_type !== 'food_support')
-                .reduce((acc, n) => acc + Number(n.amount_required), 0);
-              const baseMonthly =
-                respSupportType === 'full' && monthly === 0 && item.estimated_monthly_cost
-                  ? Number(item.estimated_monthly_cost)
-                  : monthly;
-              const total = oneTime + baseMonthly * months;
-              const displayMonthly = baseMonthly > 0 ? baseMonthly : Math.round(total / months);
+              const m = Number(respOfferedMonthly) || 0;
+              const o = Number(respOfferedOneTime) || 0;
+              const total = o + m * months;
               return (
                 <div className="p-3.5 rounded-xl border border-border bg-soft grid grid-cols-2 gap-3 text-sm">
                   <div>
-                    <p className="text-xs text-muted">Estimated monthly cost</p>
-                    <p className="font-bold text-primary">৳{displayMonthly.toLocaleString()} / mo</p>
+                    <p className="text-xs text-muted">Monthly offer</p>
+                    <p className="font-bold text-primary">৳{m.toLocaleString()} / mo</p>
                   </div>
                   <div>
-                    <p className="text-xs text-muted">Estimated total ({months} mo)</p>
+                    <p className="text-xs text-muted">Total offered ({months} mo)</p>
                     <p className="font-bold text-text">৳{total.toLocaleString()}</p>
                   </div>
                 </div>
@@ -965,7 +1115,8 @@ export function CaseDetailPage() {
                 type="submit"
                 disabled={
                   busyKey !== null ||
-                  (respSupportType === 'selected_needs' && respSelectedNeeds.length === 0)
+                  ((!respOfferedMonthly.trim() || Number(respOfferedMonthly) < 1) &&
+                    (!respOfferedOneTime.trim() || Number(respOfferedOneTime) < 1))
                 }
                 className="touch-target inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
               >

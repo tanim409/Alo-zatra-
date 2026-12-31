@@ -770,14 +770,70 @@ export function DashboardPage() {
                         </span>
                       </div>
                       <p className="text-xs text-muted">
-                        {req.support_type} • {req.duration_months} months
-                        {req.monthly_cost ? ` • ৳${Number(req.monthly_cost).toLocaleString()}/mo` : ''}
+                        {req.duration_months} months
+                        {req.offered_monthly_amount
+                          ? ` • Offered: ৳${Number(req.offered_monthly_amount).toLocaleString()}/mo`
+                          : ''}
+                        {req.offered_one_time_amount
+                          ? ` • ৳${Number(req.offered_one_time_amount).toLocaleString()} one-time`
+                          : ''}
+                        {req.status === 'proposed' && req.proposed_amount
+                          ? ` • Proposed total: ৳${Number(req.proposed_amount).toLocaleString()}`
+                          : ''}
+                        {req.status === 'approved' && req.approved_amount
+                          ? ` • Approved total: ৳${Number(req.approved_amount).toLocaleString()}`
+                          : ''}
                       </p>
+                      {req.proposal_note && req.status === 'proposed' && (
+                        <p className="text-xs text-[#9A4B16]">Proposal: {req.proposal_note}</p>
+                      )}
                       {req.decision_reason && (
                         <p className="text-xs text-muted">{req.decision_reason}</p>
                       )}
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {req.status === 'proposed' && req.case_code && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void (async () => {
+                                try {
+                                  await apiFetch(`/cases/${req.case_code}/responsibility/respond`, {
+                                    method: 'POST',
+                                    body: JSON.stringify({ decision: 'accept' }),
+                                  });
+                                  await loadData(true);
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : 'Failed to accept');
+                                }
+                              })()
+                            }
+                            className="touch-target px-3.5 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                          >
+                            {lang === 'bn' ? 'গ্রহণ করুন' : 'Accept'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void (async () => {
+                                try {
+                                  await apiFetch(`/cases/${req.case_code}/responsibility/respond`, {
+                                    method: 'POST',
+                                    body: JSON.stringify({ decision: 'decline' }),
+                                  });
+                                  await loadData(true);
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : 'Failed to decline');
+                                }
+                              })()
+                            }
+                            className="touch-target px-3.5 py-2 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
+                          >
+                            {lang === 'bn' ? 'প্রত্যাখ্যান' : 'Decline'}
+                          </button>
+                        </>
+                      )}
                       {req.status === 'pending' && req.case_code && (
                         <button
                           type="button"

@@ -136,7 +136,7 @@ def test_flow_3_supporter_requests_responsibility_and_cost_validation(client: Te
     )
     assert bad_req.status_code == 422
 
-    # Valid full request computes non-zero total_cost on server
+    # Valid full request with offer saves pending and computes offered total_cost on server
     ok_req = client.post(
         f"/cases/{code}/responsibility",
         json={
@@ -145,12 +145,13 @@ def test_flow_3_supporter_requests_responsibility_and_cost_validation(client: Te
             "occupation_or_org": "NGO",
             "support_type": "full",
             "duration_months": 12,
+            "offered_monthly_amount": 2000,
             "privacy_consent": True,
         },
         headers=supporter_h,
     )
     assert ok_req.status_code == 201
-    assert float(ok_req.json()["total_cost"]) > 0
+    assert float(ok_req.json()["total_cost"]) == 24000.0
 
     # Appears in Admin requests with case_code
     reqs = client.get("/admin/responsibility-requests?status=pending", headers=admin_h).json()
