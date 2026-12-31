@@ -70,7 +70,7 @@ export const translations = {
   },
   en: {
     brand: 'ShikkhaSetu',
-    tagline: 'প্রতিটি শিশু স্কুলে যাক',
+    tagline: 'Let every child go to school',
     heroSubtitle:
       'Connecting out-of-school and street children to verified supporters, school admission, and continuous attendance follow-up.',
     applyForChild: 'Apply for a child',
