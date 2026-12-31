@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
 import { CaseCard } from '../components/CaseCard';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateViews';
@@ -28,6 +28,7 @@ type AdminTab =
 export function AdminConsole() {
   const { lang, districtLabel } = useApp();
   const { user } = useAuth();
+  const navigate = useNavigate();
 
   const [tab, setTab] = useState<AdminTab>('requests');
   const [queue, setQueue] = useState<CaseItem[]>([]);
@@ -114,7 +115,7 @@ export function AdminConsole() {
 
   const tabs: { key: AdminTab; label: string; count: number }[] = [
     { key: 'requests', label: 'Requests', count: respRequests.length },
-    { key: 'verification', label: 'Verification', count: queue.length + unclaimed.length },
+    { key: 'verification', label: 'Verification', count: queue.length },
     { key: 'questions', label: 'Questions', count: unrepliedQuestionsCount },
     { key: 'reports', label: 'Reports', count: openReportsCount },
     { key: 'transfers', label: 'Transfers', count: pendingTransfersCount },
@@ -313,19 +314,28 @@ export function AdminConsole() {
                 {queue.map((c) => (
                   <div
                     key={c.id}
-                    className="p-4 rounded-xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => navigate(`/cases/${c.case_code}`)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        navigate(`/cases/${c.case_code}`);
+                      }
+                    }}
+                    className="p-4 rounded-xl border border-border bg-bg hover:border-primary/50 hover:bg-soft/30 cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"
                   >
                     <div className="text-sm">
-                      <Link
-                        to={`/cases/${c.case_code}`}
-                        className="font-mono font-bold text-primary underline"
-                      >
+                      <span className="font-mono font-bold text-primary underline">
                         {c.case_code}
-                      </Link>{' '}
+                      </span>{' '}
                       • Age {c.age} • {c.target_class} • {districtLabel(c.district)}
                       {c.upazila ? ` (${c.upazila})` : ''}
                     </div>
-                    <div className="flex gap-2">
+                    <div
+                      className="flex gap-2 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         type="button"
                         onClick={() =>
