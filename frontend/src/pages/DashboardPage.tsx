@@ -269,7 +269,7 @@ export function DashboardPage() {
     void loadData();
     const onFocus = () => void loadData(true);
     window.addEventListener('focus', onFocus);
-    const timer = window.setInterval(() => void loadData(true), 15000);
+    const timer = window.setInterval(() => void loadData(true), 60000);
     return () => {
       window.removeEventListener('focus', onFocus);
       window.clearInterval(timer);

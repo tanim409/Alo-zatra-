@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.security import compute_birth_hmac
 from app.core.storage import StorageService
@@ -307,9 +307,9 @@ def get_case_by_code(
     case = db.scalar(
         select(ChildCase)
         .options(
-            joinedload(ChildCase.needs),
-            joinedload(ChildCase.status_events),
-            joinedload(ChildCase.action_tasks),
+            selectinload(ChildCase.needs),
+            selectinload(ChildCase.status_events),
+            selectinload(ChildCase.action_tasks),
         )
         .where(ChildCase.case_code == case_code)
     )
@@ -360,9 +360,9 @@ def list_cases(
     stmt = (
         select(ChildCase)
         .options(
-            joinedload(ChildCase.needs),
-            joinedload(ChildCase.status_events),
-            joinedload(ChildCase.action_tasks),
+            selectinload(ChildCase.needs),
+            selectinload(ChildCase.status_events),
+            selectinload(ChildCase.action_tasks),
         )
         .order_by(ChildCase.created_at.desc())
     )
@@ -431,9 +431,9 @@ def list_verification_queue(db: Session, user: User) -> list[ChildCase]:
     stmt = (
         select(ChildCase)
         .options(
-            joinedload(ChildCase.needs),
-            joinedload(ChildCase.status_events),
-            joinedload(ChildCase.action_tasks),
+            selectinload(ChildCase.needs),
+            selectinload(ChildCase.status_events),
+            selectinload(ChildCase.action_tasks),
         )
         .where(
             ChildCase.status == "submitted",
@@ -896,10 +896,24 @@ def list_identity_audit_logs(db: Session, case_code: str | None = None) -> list[
         case = get_case_by_code(db, case_code)
         stmt = stmt.where(IdentityAuditLog.case_id == case.id)
     rows = list(db.scalars(stmt.limit(200)).all())
+    if not rows:
+        return []
+    case_ids = {r.case_id for r in rows if r.case_id}
+    viewer_ids = {r.viewer_id for r in rows if r.viewer_id}
+    cases_map = (
+        {c.id: c for c in db.scalars(select(ChildCase).where(ChildCase.id.in_(case_ids))).all()}
+        if case_ids
+        else {}
+    )
+    users_map = (
+        {u.id: u for u in db.scalars(select(User).where(User.id.in_(viewer_ids))).all()}
+        if viewer_ids
+        else {}
+    )
     result = []
     for log in rows:
-        case = db.get(ChildCase, log.case_id)
-        viewer = db.get(User, log.viewer_id)
+        case = cases_map.get(log.case_id)
+        viewer = users_map.get(log.viewer_id)
         result.append(
             {
                 "id": log.id,

@@ -1,3 +1,4 @@
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.storage import StorageService
@@ -35,6 +36,7 @@ def serialize_case_for_viewer(
     case: ChildCase,
     viewer: User | None,
     log_identity_view: bool = True,
+    verifier_map: dict | None = None,
 ) -> CasePublicOut | CaseVerifiedSupporterOut | CaseSchoolOut | CaseApprovedOut:
     needs = [CaseNeedOut.model_validate(n) for n in case.needs]
     events = [StatusEventOut.model_validate(e) for e in case.status_events]
@@ -42,7 +44,11 @@ def serialize_case_for_viewer(
 
     verified_by_label: str | None = None
     if case.verified_by_id:
-        verifier = db.get(User, case.verified_by_id)
+        verifier = (
+            verifier_map.get(case.verified_by_id)
+            if verifier_map is not None
+            else db.get(User, case.verified_by_id)
+        )
         if verifier:
             verified_by_label = verifier.organization_name or verifier.full_name
 
@@ -204,3 +210,23 @@ def serialize_case_for_viewer(
         needs=needs,
         created_at=case.created_at,
     )
+
+
+def serialize_cases_for_viewer(
+    db: Session,
+    cases: list[ChildCase],
+    viewer: User | None,
+    log_identity_view: bool = False,
+) -> list[CasePublicOut | CaseVerifiedSupporterOut | CaseSchoolOut | CaseApprovedOut]:
+    verifier_ids = {c.verified_by_id for c in cases if c.verified_by_id}
+    verifier_map = (
+        {u.id: u for u in db.scalars(select(User).where(User.id.in_(verifier_ids))).all()}
+        if verifier_ids
+        else {}
+    )
+    return [
+        serialize_case_for_viewer(
+            db, c, viewer, log_identity_view=log_identity_view, verifier_map=verifier_map
+        )
+        for c in cases
+    ]

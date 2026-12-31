@@ -35,10 +35,7 @@ def list_public_cases(
     cases = case_service.list_cases(
         db, viewer, district=district, barrier=barrier, status_filter=status, mine=False
     )
-    return [
-        privacy_service.serialize_case_for_viewer(db, c, viewer, log_identity_view=False)
-        for c in cases
-    ]
+    return privacy_service.serialize_cases_for_viewer(db, cases, viewer, log_identity_view=False)
 
 
 @router.get("/cases/mine")
@@ -47,10 +44,7 @@ def list_my_cases(
     db: Session = Depends(get_db),
 ):
     cases = case_service.list_cases(db, user, mine=True)
-    return [
-        privacy_service.serialize_case_for_viewer(db, c, user, log_identity_view=False)
-        for c in cases
-    ]
+    return privacy_service.serialize_cases_for_viewer(db, cases, user, log_identity_view=False)
 
 
 @router.get("/cases/unverified")
@@ -67,10 +61,7 @@ def list_verification_queue(
     db: Session = Depends(get_db),
 ):
     cases = case_service.list_verification_queue(db, user)
-    return [
-        privacy_service.serialize_case_for_viewer(db, c, user, log_identity_view=False)
-        for c in cases
-    ]
+    return privacy_service.serialize_cases_for_viewer(db, cases, user, log_identity_view=False)
 
 
 @router.post("/cases", status_code=201)

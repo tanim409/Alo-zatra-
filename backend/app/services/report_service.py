@@ -93,11 +93,49 @@ def list_child_reports(db: Session, user: User) -> list[ChildReportOut]:
     if not is_verified_org:
         stmt = stmt.where(ChildReport.reporter_id == user.id)
 
-    rows = db.scalars(stmt).all()
-    return [
-        _serialize_report(db, r, show_area=(is_verified_org or r.reporter_id == user.id))
-        for r in rows
-    ]
+    rows = list(db.scalars(stmt).all())
+    if not rows:
+        return []
+    user_ids = {r.reporter_id for r in rows if r.reporter_id} | {
+        r.assigned_to_id for r in rows if r.assigned_to_id
+    }
+    case_ids = {r.converted_case_id for r in rows if r.converted_case_id}
+    users_map = (
+        {u.id: u for u in db.scalars(select(User).where(User.id.in_(user_ids))).all()}
+        if user_ids
+        else {}
+    )
+    cases_map = (
+        {c.id: c for c in db.scalars(select(ChildCase).where(ChildCase.id.in_(case_ids))).all()}
+        if case_ids
+        else {}
+    )
+    out: list[ChildReportOut] = []
+    for r in rows:
+        reporter = users_map.get(r.reporter_id)
+        assignee = users_map.get(r.assigned_to_id) if r.assigned_to_id else None
+        conv_case = cases_map.get(r.converted_case_id) if r.converted_case_id else None
+        show_area = is_verified_org or r.reporter_id == user.id
+        out.append(
+            ChildReportOut(
+                id=r.id,
+                district=r.district,
+                area=r.area if show_area else None,
+                description=r.description,
+                status=r.status,
+                reporter_name=(reporter.organization_name or reporter.full_name)
+                if reporter
+                else None,
+                assigned_to_id=r.assigned_to_id,
+                assigned_to_name=(assignee.organization_name or assignee.full_name)
+                if assignee
+                else None,
+                converted_case_id=r.converted_case_id,
+                converted_case_code=conv_case.case_code if conv_case else None,
+                created_at=r.created_at,
+            )
+        )
+    return out
 
 
 def assign_report(
