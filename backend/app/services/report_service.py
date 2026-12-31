@@ -25,6 +25,11 @@ RATE_LIMIT_WINDOW_MINUTES = 60
 def create_child_report(
     db: Session, user: User, req: ChildReportCreateRequest
 ) -> ChildReport:
+    if user.role == "supporter":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Supporters cannot submit child reports",
+        )
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=RATE_LIMIT_WINDOW_MINUTES)
     recent_count = db.scalar(
         select(func.count(ChildReport.id)).where(

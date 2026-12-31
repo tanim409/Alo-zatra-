@@ -34,7 +34,7 @@ def test_self_verification_blocked_and_duplicate_block(client: TestClient):
     family_headers = _login(client, "family@test.org")
     admin_headers = _login(client, "admin@test.org")
 
-    # Supporter submits a case
+    # Supporter cannot apply or report (403)
     payload = {
         "child_name": "Arif Mia",
         "age": 9,
@@ -50,7 +50,18 @@ def test_self_verification_blocked_and_duplicate_block(client: TestClient):
         "birth_reg_number": "20172612345678901",
         "needs": [{"need_type": "books", "amount_required": 1000}],
     }
-    r1 = client.post("/cases", json=payload, headers=supporter_headers)
+    assert client.post("/cases", json=payload, headers=supporter_headers).status_code == 403
+    assert (
+        client.post(
+            "/reports",
+            json={"district": "dhaka", "area": "Mirpur 10", "description": "Working child"},
+            headers=supporter_headers,
+        ).status_code
+        == 403
+    )
+
+    # Admin submits a case
+    r1 = client.post("/cases", json=payload, headers=admin_headers)
     assert r1.status_code == 201, r1.text
     case_code = r1.json()["case_code"]
 
@@ -58,7 +69,7 @@ def test_self_verification_blocked_and_duplicate_block(client: TestClient):
     r_self = client.post(
         f"/cases/{case_code}/verify",
         json={"decision": "verify", "note": "Self verify attempt"},
-        headers=supporter_headers,
+        headers=admin_headers,
     )
     assert r_self.status_code == 403
 
@@ -67,7 +78,7 @@ def test_self_verification_blocked_and_duplicate_block(client: TestClient):
     assert r_dup.status_code == 409
     assert case_code not in r_dup.json()["detail"]
 
-    # No certificate issues temp_id and flags likely match
+    # No certificate: creates temp_id and flags district+name+age match
     no_cert_payload = {
         "child_name": "Arif Mia",
         "age": 9,
@@ -87,11 +98,69 @@ def test_self_verification_blocked_and_duplicate_block(client: TestClient):
     assert data_nocert["temp_id"].startswith("TMP-")
     assert data_nocert["possible_duplicate_of_id"] is not None
 
-    # Admin can verify the school-submitted case
+    # No certificate: same name + age + guardian phone (even in a different district) -> blocked 409
+    nationwide_phone_dup = {
+        **no_cert_payload,
+        "district": "sylhet",
+        "upazila": "Kotwali",
+    }
+    assert client.post("/cases", json=nationwide_phone_dup, headers=family_headers).status_code == 409
+
+    # Rejected cases are ignored by duplicate checks
+    r_rej_case = client.post(
+        "/cases",
+        json={
+            "child_name": "Rejected Kid",
+            "age": 10,
+            "gender": "girl",
+            "district": "khulna",
+            "upazila": "Sonadanga",
+            "guardian_phone": "+8801000000771",
+            "target_class": "Class 4",
+            "primary_barrier": "cost",
+            "barriers": ["cost"],
+            "has_birth_certificate": False,
+            "needs": [{"need_type": "books", "amount_required": 1000}],
+        },
+        headers=family_headers,
+    )
+    assert r_rej_case.status_code == 201
+    rej_code = r_rej_case.json()["case_code"]
+    assert (
+        client.post(
+            f"/cases/{rej_code}/verify",
+            json={"decision": "reject", "note": "Invalid", "story_pii_checked": True},
+            headers=admin_headers,
+        ).status_code
+        == 200
+    )
+    # Resubmitting same name + age + phone after rejection is allowed
+    assert (
+        client.post(
+            "/cases",
+            json={
+                "child_name": "Rejected Kid",
+                "age": 10,
+                "gender": "girl",
+                "district": "khulna",
+                "upazila": "Sonadanga",
+                "guardian_phone": "+8801000000771",
+                "target_class": "Class 4",
+                "primary_barrier": "cost",
+                "barriers": ["cost"],
+                "has_birth_certificate": False,
+                "needs": [{"need_type": "books", "amount_required": 1000}],
+            },
+            headers=family_headers,
+        ).status_code
+        == 201
+    )
+
+    # Verified supporter can verify the admin-submitted case
     r_ver = client.post(
         f"/cases/{case_code}/verify",
-        json={"decision": "verify", "note": "Verified by admin"},
-        headers=admin_headers,
+        json={"decision": "verify", "note": "Verified by supporter"},
+        headers=supporter_headers,
     )
     assert r_ver.status_code == 200
     assert r_ver.json()["status"] == "verified"

@@ -128,6 +128,11 @@ def _transition_status(
 
 
 def create_case(db: Session, user: User, req: CaseCreateRequest) -> ChildCase:
+    if user.role == "supporter":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Supporters cannot submit child applications",
+        )
     birth_hmac: str | None = None
     birth_last4: str | None = None
     temp_id: str | None = None
@@ -159,11 +164,24 @@ def create_case(db: Session, user: User, req: CaseCreateRequest) -> ChildCase:
             )
     else:
         temp_id = _generate_temp_id(db)
+        exact_dup = db.scalar(
+            select(ChildCase).where(
+                func.lower(ChildCase.child_name) == req.child_name.strip().lower(),
+                ChildCase.age == req.age,
+                ChildCase.guardian_phone == req.guardian_phone.strip(),
+                ChildCase.status.notin_(["rejected", "withdrawn"]),
+            )
+        )
+        if exact_dup:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An active case with the same child name, age, and guardian phone already exists.",
+            )
         likely = db.scalar(
             select(ChildCase).where(
                 func.lower(ChildCase.child_name) == req.child_name.strip().lower(),
+                ChildCase.age == req.age,
                 ChildCase.district == req.district,
-                ChildCase.age.between(req.age - 1, req.age + 1),
                 ChildCase.status.notin_(["rejected", "withdrawn"]),
             )
         )

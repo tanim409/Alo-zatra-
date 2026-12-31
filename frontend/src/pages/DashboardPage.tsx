@@ -375,11 +375,15 @@ export function DashboardPage() {
       label: lang === 'bn' ? 'সকল কেস' : 'Cases',
       icon: <FolderKanban className="w-5 h-5 shrink-0" />,
     },
-    {
-      key: 'apply',
-      label: lang === 'bn' ? 'আবেদন/রিপোর্ট' : 'Apply/Report',
-      icon: <FilePlus2 className="w-5 h-5 shrink-0" />,
-    },
+    ...(user.role !== 'supporter'
+      ? [
+          {
+            key: 'apply' as TabKey,
+            label: lang === 'bn' ? 'আবেদন/রিপোর্ট' : 'Apply/Report',
+            icon: <FilePlus2 className="w-5 h-5 shrink-0" />,
+          },
+        ]
+      : []),
     {
       key: 'work',
       label: lang === 'bn' ? 'আমার কাজ' : 'My Work',
@@ -400,7 +404,9 @@ export function DashboardPage() {
       {/* Desktop Top Menu (large icon + label, no left sidebar) */}
       <nav
         aria-label="Dashboard navigation"
-        className="hidden md:grid grid-cols-5 gap-3"
+        className={`hidden md:grid gap-3 ${
+          navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-5'
+        }`}
       >
         {navItems.map((item) => (
           <button
@@ -422,7 +428,9 @@ export function DashboardPage() {
       {/* Mobile Bottom Bar */}
       <nav
         aria-label="Dashboard mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-card px-2 py-1.5 grid grid-cols-5 gap-1"
+        className={`md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-card px-2 py-1.5 grid gap-1 ${
+          navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-5'
+        }`}
       >
         {navItems.map((item) => (
           <button
@@ -802,7 +810,7 @@ export function DashboardPage() {
         )}
 
         {/* TAB: APPLY / REPORT */}
-        {tab === 'apply' && (
+        {tab === 'apply' && user.role !== 'supporter' && (
           <section className="space-y-6">
             <div className="flex gap-2">
               <button
