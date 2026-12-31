@@ -174,7 +174,9 @@ export interface AttendanceRecord {
 export interface CaseTransfer {
   id: string;
   case_id: string;
+  case_code?: string | null;
   requested_by_id: string;
+  requested_by_name?: string | null;
   from_district: string;
   to_district: string;
   from_school_id?: string | null;
@@ -193,8 +195,12 @@ export interface ChildReport {
   district: string;
   area?: string | null;
   description: string;
-  status: 'open' | 'converted' | 'dismissed';
+  status: 'open' | 'assigned' | 'converted' | 'closed' | 'dismissed';
+  reporter_name?: string | null;
+  assigned_to_id?: string | null;
+  assigned_to_name?: string | null;
   converted_case_id?: string | null;
+  converted_case_code?: string | null;
   created_at: string;
 }
 
@@ -210,7 +216,9 @@ export interface NotificationItem {
 export interface ResponsibilityRequest {
   id: string;
   case_id: string;
+  case_code?: string | null;
   supporter_id: string;
+  supporter_name?: string | null;
   status: string;
   full_name?: string | null;
   phone?: string | null;
@@ -229,7 +237,9 @@ export interface ResponsibilityRequest {
 export interface CaseQuestion {
   id: string;
   case_id: string;
+  case_code?: string | null;
   supporter_id: string;
+  supporter_name?: string | null;
   message: string;
   admin_reply?: string | null;
   replied_at?: string | null;
@@ -239,8 +249,10 @@ export interface CaseQuestion {
 export interface IdentityAuditLog {
   id: string;
   viewer_id: string;
+  viewer_name?: string | null;
   viewer_role: string;
   case_id: string;
+  case_code?: string | null;
   viewed_fields: string;
   viewed_at: string;
 }

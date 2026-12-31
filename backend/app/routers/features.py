@@ -16,6 +16,7 @@ from app.schemas.features import (
     AttendanceCreateRequest,
     AttendanceOut,
     BarrierOut,
+    ChildReportAssignRequest,
     ChildReportConvertRequest,
     ChildReportCreateRequest,
     ChildReportOut,
@@ -223,6 +224,25 @@ def list_reports(
     db: Session = Depends(get_db),
 ):
     return report_service.list_child_reports(db, user)
+
+
+@router.post("/reports/{report_id}/assign", response_model=ChildReportOut)
+def assign_report(
+    report_id: uuid.UUID,
+    req: ChildReportAssignRequest,
+    admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return report_service.assign_report(db, admin, report_id, req)
+
+
+@router.post("/reports/{report_id}/close", response_model=ChildReportOut)
+def close_report(
+    report_id: uuid.UUID,
+    admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return report_service.close_report(db, admin, report_id)
 
 
 @router.post("/reports/{report_id}/convert")

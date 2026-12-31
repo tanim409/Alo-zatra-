@@ -237,6 +237,16 @@ def create_case(db: Session, user: User, req: CaseCreateRequest) -> ChildCase:
         )
 
     _record_status_event(db, case, None, "submitted", user, "Case submitted")
+    admins = db.scalars(select(User).where(User.role == "admin")).all()
+    for admin in admins:
+        if admin.id != user.id:
+            _create_notification(
+                db,
+                admin.id,
+                case.id,
+                f"New case submitted: {case.case_code}",
+                f"A new case {case.case_code} in {case.district} is waiting for verification.",
+            )
 
     try:
         db.commit()
@@ -448,24 +458,41 @@ def request_responsibility(
             detail="Select at least one need when choosing selected needs",
         )
 
-    # Calculate monthly & total cost from database needs / estimated_monthly_cost
+    # Calculate monthly & total cost on the server from the selected needs
     selected_set = set(req.selected_need_ids)
     relevant_needs = [
         n
         for n in case.needs
         if req.support_type == "full" or str(n.id) in selected_set
     ]
+    if req.support_type == "selected_needs" and not relevant_needs:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Selected needs do not match any need on this case",
+        )
+    if not relevant_needs and not case.estimated_monthly_cost:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="At least one need must be selected",
+        )
+
     monthly_sum = sum(
-        (max(n.amount_required - n.amount_pledged, 0) for n in relevant_needs if n.frequency == "monthly" or n.need_type == "food_support"),
+        (n.amount_required for n in relevant_needs if n.frequency == "monthly" or n.need_type == "food_support"),
         0,
     )
     one_time_sum = sum(
-        (max(n.amount_required - n.amount_pledged, 0) for n in relevant_needs if n.frequency != "monthly" and n.need_type != "food_support"),
+        (n.amount_required for n in relevant_needs if n.frequency != "monthly" and n.need_type != "food_support"),
         0,
     )
     if req.support_type == "full" and monthly_sum == 0 and case.estimated_monthly_cost:
         monthly_sum = case.estimated_monthly_cost
     total_cost = one_time_sum + (monthly_sum * req.duration_months)
+    if total_cost <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="At least one need with positive cost must be selected",
+        )
+    effective_monthly = monthly_sum if monthly_sum > 0 else round(total_cost / req.duration_months, 2)
 
     rr = ResponsibilityRequest(
         case_id=case.id,
@@ -477,13 +504,21 @@ def request_responsibility(
         support_type=req.support_type,
         selected_need_ids=req.selected_need_ids,
         duration_months=req.duration_months,
-        monthly_cost=monthly_sum,
+        monthly_cost=effective_monthly,
         total_cost=total_cost,
         privacy_consent=req.privacy_consent,
         note=req.note,
     )
     db.add(rr)
     case.responsibility_status = "requested"
+    _record_status_event(
+        db,
+        case,
+        case.status,
+        case.status,
+        user,
+        f"Supporter {req.full_name.strip()} requested responsibility",
+    )
 
     admins = db.scalars(select(User).where(User.role == "admin")).all()
     for admin in admins:
@@ -494,10 +529,17 @@ def request_responsibility(
             f"Responsibility request for {case.case_code}",
             f"{req.full_name} ({req.occupation_or_org}) requested responsibility for {case.case_code}.",
         )
+    _create_notification(
+        db,
+        case.submitted_by_id,
+        case.id,
+        f"A supporter has applied: {case.case_code}",
+        f"A verified supporter has applied to take responsibility for {case.case_code}.",
+    )
 
     db.commit()
     db.refresh(rr)
-    return rr
+    return _enrich_resp_req(db, rr)
 
 
 def get_my_responsibility_request(
@@ -547,11 +589,21 @@ def cancel_responsibility_request(
     return rr
 
 
-def list_responsibility_requests(db: Session, status_filter: str | None = "pending") -> list[ResponsibilityRequest]:
+def _enrich_resp_req(db: Session, rr: ResponsibilityRequest) -> dict:
+    case = db.get(ChildCase, rr.case_id)
+    sup = db.get(User, rr.supporter_id)
+    return {
+        **{c.name: getattr(rr, c.name) for c in rr.__table__.columns},
+        "case_code": case.case_code if case else None,
+        "supporter_name": (sup.organization_name or sup.full_name) if sup else None,
+    }
+
+
+def list_responsibility_requests(db: Session, status_filter: str | None = "pending") -> list[dict]:
     stmt = select(ResponsibilityRequest).order_by(ResponsibilityRequest.created_at.desc())
     if status_filter:
         stmt = stmt.where(ResponsibilityRequest.status == status_filter)
-    return list(db.scalars(stmt).all())
+    return [_enrich_resp_req(db, rr) for rr in db.scalars(stmt).all()]
 
 
 def review_responsibility(
@@ -631,6 +683,14 @@ def review_responsibility(
             )
             if not other_pending:
                 case.responsibility_status = "none"
+        _record_status_event(
+            db,
+            case,
+            case.status,
+            case.status,
+            admin,
+            f"Responsibility request declined: {req.note or 'No reason provided'}",
+        )
         _create_notification(
             db,
             rr.supporter_id,
@@ -638,10 +698,17 @@ def review_responsibility(
             f"Responsibility request declined: {case.case_code}",
             req.note or "Your responsibility request was declined.",
         )
+        _create_notification(
+            db,
+            case.submitted_by_id,
+            case.id,
+            f"Responsibility request declined: {case.case_code}",
+            req.note or "A supporter responsibility request was declined by admin.",
+        )
 
     db.commit()
     db.refresh(rr)
-    return rr
+    return _enrich_resp_req(db, rr)
 
 
 def school_confirm(
@@ -689,6 +756,16 @@ def school_confirm(
         f"Case {case.case_code} updated: {case.status}",
         req.note or f"Case status updated to {case.status}.",
     )
+    admins = db.scalars(select(User).where(User.role == "admin")).all()
+    for admin in admins:
+        if admin.id != user.id:
+            _create_notification(
+                db,
+                admin.id,
+                case.id,
+                f"Case {case.case_code} updated: {case.status}",
+                req.note or f"School confirmed {case.status} for {case.case_code}.",
+            )
 
     db.commit()
     db.refresh(case)
@@ -705,17 +782,50 @@ def withdraw_case(db: Session, user: User, case_code: str, note: str | None = No
     return case
 
 
-def list_identity_audit_logs(db: Session, case_code: str | None = None) -> list[IdentityAuditLog]:
+def list_identity_audit_logs(db: Session, case_code: str | None = None) -> list[dict]:
     stmt = select(IdentityAuditLog).order_by(IdentityAuditLog.viewed_at.desc())
     if case_code:
         case = get_case_by_code(db, case_code)
         stmt = stmt.where(IdentityAuditLog.case_id == case.id)
-    return list(db.scalars(stmt.limit(200)).all())
+    rows = list(db.scalars(stmt.limit(200)).all())
+    result = []
+    for log in rows:
+        case = db.get(ChildCase, log.case_id)
+        viewer = db.get(User, log.viewer_id)
+        result.append(
+            {
+                "id": log.id,
+                "viewer_id": log.viewer_id,
+                "viewer_name": (viewer.organization_name or viewer.full_name) if viewer else None,
+                "viewer_role": log.viewer_role,
+                "case_id": log.case_id,
+                "case_code": case.case_code if case else None,
+                "viewed_fields": log.viewed_fields,
+                "viewed_at": log.viewed_at,
+            }
+        )
+    return result
+
+
+def _enrich_question(db: Session, q: CaseQuestion) -> dict:
+    case = db.get(ChildCase, q.case_id)
+    sup = db.get(User, q.supporter_id)
+    return {
+        "id": q.id,
+        "case_id": q.case_id,
+        "case_code": case.case_code if case else None,
+        "supporter_id": q.supporter_id,
+        "supporter_name": (sup.organization_name or sup.full_name) if sup else None,
+        "message": q.message,
+        "admin_reply": q.admin_reply,
+        "replied_at": q.replied_at,
+        "created_at": q.created_at,
+    }
 
 
 def create_case_question(
     db: Session, user: User, case_code: str, req: CaseQuestionCreate
-) -> CaseQuestion:
+) -> dict:
     case = get_case_by_code(db, case_code)
     q = CaseQuestion(
         case_id=case.id,
@@ -723,6 +833,9 @@ def create_case_question(
         message=req.message.strip(),
     )
     db.add(q)
+    _record_status_event(
+        db, case, case.status, case.status, user, f"Question asked by {user.full_name}"
+    )
     admins = db.scalars(select(User).where(User.role == "admin")).all()
     for admin in admins:
         _create_notification(
@@ -734,26 +847,27 @@ def create_case_question(
         )
     db.commit()
     db.refresh(q)
-    return q
+    return _enrich_question(db, q)
 
 
-def list_case_questions(db: Session, user: User, case_code: str) -> list[CaseQuestion]:
+def list_case_questions(db: Session, user: User, case_code: str) -> list[dict]:
     case = get_case_by_code(db, case_code)
     stmt = select(CaseQuestion).where(CaseQuestion.case_id == case.id)
     if user.role != "admin":
         stmt = stmt.where(CaseQuestion.supporter_id == user.id)
-    return list(db.scalars(stmt.order_by(CaseQuestion.created_at.desc())).all())
+    return [_enrich_question(db, q) for q in db.scalars(stmt.order_by(CaseQuestion.created_at.desc())).all()]
 
 
-def list_all_questions_admin(db: Session) -> list[CaseQuestion]:
-    return list(
-        db.scalars(select(CaseQuestion).order_by(CaseQuestion.created_at.desc()).limit(100)).all()
-    )
+def list_all_questions_admin(db: Session) -> list[dict]:
+    return [
+        _enrich_question(db, q)
+        for q in db.scalars(select(CaseQuestion).order_by(CaseQuestion.created_at.desc()).limit(100)).all()
+    ]
 
 
 def reply_case_question(
     db: Session, admin: User, question_id: uuid.UUID, req: CaseQuestionReply
-) -> CaseQuestion:
+) -> dict:
     q = db.get(CaseQuestion, question_id)
     if not q:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found")
@@ -762,6 +876,10 @@ def reply_case_question(
     q.replied_at = datetime.now(timezone.utc)
     case = db.get(ChildCase, q.case_id)
     code = case.case_code if case else "case"
+    if case:
+        _record_status_event(
+            db, case, case.status, case.status, admin, f"Admin replied to question on {code}"
+        )
     _create_notification(
         db,
         q.supporter_id,
@@ -771,4 +889,4 @@ def reply_case_question(
     )
     db.commit()
     db.refresh(q)
-    return q
+    return _enrich_question(db, q)

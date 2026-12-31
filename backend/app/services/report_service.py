@@ -10,6 +10,7 @@ from app.models.notification import ChildReport, Notification
 from app.models.user import User
 from app.schemas.case import CaseCreateRequest
 from app.schemas.features import (
+    ChildReportAssignRequest,
     ChildReportConvertRequest,
     ChildReportCreateRequest,
     ChildReportOut,
@@ -45,9 +46,38 @@ def create_child_report(
         status="open",
     )
     db.add(report)
+    for adm in db.scalars(select(User).where(User.role == "admin")).all():
+        if adm.id != user.id:
+            db.add(
+                Notification(
+                    user_id=adm.id,
+                    case_id=None,
+                    title=f"New child report in {req.district}",
+                    message=req.description.strip()[:120],
+                )
+            )
     db.commit()
     db.refresh(report)
     return report
+
+
+def _serialize_report(db: Session, r: ChildReport, show_area: bool) -> ChildReportOut:
+    reporter = db.get(User, r.reporter_id)
+    assignee = db.get(User, r.assigned_to_id) if r.assigned_to_id else None
+    conv_case = db.get(ChildCase, r.converted_case_id) if r.converted_case_id else None
+    return ChildReportOut(
+        id=r.id,
+        district=r.district,
+        area=r.area if show_area else None,
+        description=r.description,
+        status=r.status,
+        reporter_name=(reporter.organization_name or reporter.full_name) if reporter else None,
+        assigned_to_id=r.assigned_to_id,
+        assigned_to_name=(assignee.organization_name or assignee.full_name) if assignee else None,
+        converted_case_id=r.converted_case_id,
+        converted_case_code=conv_case.case_code if conv_case else None,
+        created_at=r.created_at,
+    )
 
 
 def list_child_reports(db: Session, user: User) -> list[ChildReportOut]:
@@ -59,22 +89,61 @@ def list_child_reports(db: Session, user: User) -> list[ChildReportOut]:
         stmt = stmt.where(ChildReport.reporter_id == user.id)
 
     rows = db.scalars(stmt).all()
-    result: list[ChildReportOut] = []
-    for r in rows:
-        # Exact location (area) visible only to verified organisations/admin or the reporter themselves
-        show_area = is_verified_org or r.reporter_id == user.id
-        result.append(
-            ChildReportOut(
-                id=r.id,
-                district=r.district,
-                area=r.area if show_area else None,
-                description=r.description,
-                status=r.status,
-                converted_case_id=r.converted_case_id,
-                created_at=r.created_at,
+    return [
+        _serialize_report(db, r, show_area=(is_verified_org or r.reporter_id == user.id))
+        for r in rows
+    ]
+
+
+def assign_report(
+    db: Session, admin: User, report_id: uuid.UUID, req: ChildReportAssignRequest
+) -> ChildReportOut:
+    report = db.get(ChildReport, report_id)
+    if not report:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+    assignee_id = req.assigned_to_id or admin.id
+    report.assigned_to_id = assignee_id
+    report.status = "assigned"
+    report.handled_by_id = admin.id
+    db.add(
+        Notification(
+            user_id=report.reporter_id,
+            case_id=None,
+            title=f"Child report assigned ({report.district})",
+            message="Your report has been assigned for field follow-up.",
+        )
+    )
+    if assignee_id != admin.id:
+        db.add(
+            Notification(
+                user_id=assignee_id,
+                case_id=None,
+                title=f"Report assigned to you ({report.district})",
+                message=report.description[:120],
             )
         )
-    return result
+    db.commit()
+    db.refresh(report)
+    return _serialize_report(db, report, show_area=True)
+
+
+def close_report(db: Session, admin: User, report_id: uuid.UUID) -> ChildReportOut:
+    report = db.get(ChildReport, report_id)
+    if not report:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+    report.status = "closed"
+    report.handled_by_id = admin.id
+    db.add(
+        Notification(
+            user_id=report.reporter_id,
+            case_id=None,
+            title=f"Child report closed ({report.district})",
+            message="Your report has been reviewed and closed.",
+        )
+    )
+    db.commit()
+    db.refresh(report)
+    return _serialize_report(db, report, show_area=True)
 
 
 def convert_report_to_case(
@@ -91,7 +160,7 @@ def convert_report_to_case(
     report = db.get(ChildReport, report_id)
     if not report:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
-    if report.status != "open":
+    if report.status not in ("open", "assigned"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Report is already handled",
@@ -115,6 +184,14 @@ def convert_report_to_case(
     report.status = "converted"
     report.converted_case_id = case.id
     report.handled_by_id = user.id
+    db.add(
+        Notification(
+            user_id=report.reporter_id,
+            case_id=case.id,
+            title=f"Report converted to case {case.case_code}",
+            message=f"Your report in {report.district} was converted to case {case.case_code}.",
+        )
+    )
     db.commit()
     db.refresh(case)
     return case

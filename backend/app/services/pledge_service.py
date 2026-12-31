@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.models.case import (
     ActionTask,
     CaseNeed,
+    CaseStatusEvent,
     ChildCase,
     FoodDelivery,
     FoodPledge,
@@ -90,14 +91,31 @@ def create_item_pledge(
         status="pledged",
     )
     db.add(pledge)
+    db.add(
+        CaseStatusEvent(
+            case_id=case.id,
+            from_status=case.status,
+            to_status=case.status,
+            actor_id=user.id,
+            actor_role=user.role,
+            note=f"Item pledge: ৳{req.amount} for {need.need_type}",
+        )
+    )
 
-    if case.responsible_supporter_id and case.responsible_supporter_id != user.id:
+    notify_ids = {case.submitted_by_id}
+    if case.responsible_supporter_id:
+        notify_ids.add(case.responsible_supporter_id)
+    for adm in db.scalars(select(User).where(User.role == "admin")).all():
+        notify_ids.add(adm.id)
+    notify_ids.discard(user.id)
+
+    for uid in notify_ids:
         db.add(
             Notification(
-                user_id=case.responsible_supporter_id,
+                user_id=uid,
                 case_id=case.id,
                 title=f"New item pledge on {case.case_code}",
-                message=f"Pledged {req.amount} towards {need.need_type}.",
+                message=f"Pledged ৳{req.amount} towards {need.need_type}.",
             )
         )
     db.commit()
@@ -160,6 +178,30 @@ def create_food_pledge(
                 month_number=i + 1,
                 month_label=_next_month_label(now, i),
                 status="pending",
+            )
+        )
+
+    db.add(
+        CaseStatusEvent(
+            case_id=case.id,
+            from_status=case.status,
+            to_status=case.status,
+            actor_id=user.id,
+            actor_role=user.role,
+            note=f"Monthly food support pledged ({req.months_count} months): {req.items_description}",
+        )
+    )
+    notify_ids = {case.submitted_by_id}
+    for adm in db.scalars(select(User).where(User.role == "admin")).all():
+        notify_ids.add(adm.id)
+    notify_ids.discard(user.id)
+    for uid in notify_ids:
+        db.add(
+            Notification(
+                user_id=uid,
+                case_id=case.id,
+                title=f"Food support pledged on {case.case_code}",
+                message=f"Monthly food support pledged for {req.months_count} months.",
             )
         )
 

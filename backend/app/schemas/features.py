@@ -59,7 +59,9 @@ class TransferReviewRequest(BaseModel):
 class TransferOut(BaseModel):
     id: uuid.UUID
     case_id: uuid.UUID
+    case_code: str | None = None
     requested_by_id: uuid.UUID
+    requested_by_name: str | None = None
     from_district: str
     to_district: str
     from_school_id: uuid.UUID | None = None
@@ -126,8 +128,16 @@ class ChildReportOut(BaseModel):
     area: str | None = None  # Hidden unless verified org or admin!
     description: str
     status: str
+    reporter_name: str | None = None
+    assigned_to_id: uuid.UUID | None = None
+    assigned_to_name: str | None = None
     converted_case_id: uuid.UUID | None = None
+    converted_case_code: str | None = None
     created_at: datetime
+
+
+class ChildReportAssignRequest(BaseModel):
+    assigned_to_id: uuid.UUID | None = None
 
 
 class ChildReportConvertRequest(BaseModel):

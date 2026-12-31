@@ -223,6 +223,25 @@ export function CaseDetailPage() {
       )}
       {actionErr && <ErrorState message={actionErr} />}
 
+      {item.status_note && (item.status === 'rejected' || item.status === 'verified') && (
+        <div
+          className={`p-4 rounded-2xl border text-sm ${
+            item.status === 'rejected'
+              ? 'border-[#F5C2C2] bg-[#FDECEC] text-[#8F2424]'
+              : 'border-border bg-soft text-primary'
+          }`}
+        >
+          <strong>{item.status === 'rejected' ? 'Rejection reason:' : 'Verification note:'}</strong>{' '}
+          {item.status_note}
+        </div>
+      )}
+
+      {user?.role === 'family' && item.responsibility_status === 'requested' && (
+        <div className="p-4 rounded-2xl border border-primary/30 bg-soft text-primary text-sm font-medium">
+          A supporter has applied to take responsibility for {item.case_code}. Waiting for admin review.
+        </div>
+      )}
+
       {/* Private details (hidden until admin approves, or linked school) */}
       {item.visibility_level === 'approved_identity' ||
       item.visibility_level === 'linked_school' ? (
@@ -702,7 +721,10 @@ export function CaseDetailPage() {
               </button>
               <button
                 type="submit"
-                disabled={busyKey !== null}
+                disabled={
+                  busyKey !== null ||
+                  (respSupportType === 'selected_needs' && respSelectedNeeds.length === 0)
+                }
                 className="touch-target inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
               >
                 {busyKey === 'ask-q' && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -854,20 +876,21 @@ export function CaseDetailPage() {
               );
               const monthly = relevant
                 .filter((n) => n.frequency === 'monthly' || n.need_type === 'food_support')
-                .reduce((acc, n) => acc + Math.max(0, Number(n.amount_required) - Number(n.amount_pledged)), 0);
+                .reduce((acc, n) => acc + Number(n.amount_required), 0);
               const oneTime = relevant
                 .filter((n) => n.frequency !== 'monthly' && n.need_type !== 'food_support')
-                .reduce((acc, n) => acc + Math.max(0, Number(n.amount_required) - Number(n.amount_pledged)), 0);
-              const effMonthly =
+                .reduce((acc, n) => acc + Number(n.amount_required), 0);
+              const baseMonthly =
                 respSupportType === 'full' && monthly === 0 && item.estimated_monthly_cost
                   ? Number(item.estimated_monthly_cost)
                   : monthly;
-              const total = oneTime + effMonthly * months;
+              const total = oneTime + baseMonthly * months;
+              const displayMonthly = baseMonthly > 0 ? baseMonthly : Math.round(total / months);
               return (
                 <div className="p-3.5 rounded-xl border border-border bg-soft grid grid-cols-2 gap-3 text-sm">
                   <div>
                     <p className="text-xs text-muted">Estimated monthly cost</p>
-                    <p className="font-bold text-primary">৳{effMonthly.toLocaleString()} / mo</p>
+                    <p className="font-bold text-primary">৳{displayMonthly.toLocaleString()} / mo</p>
                   </div>
                   <div>
                     <p className="text-xs text-muted">Estimated total ({months} mo)</p>
@@ -900,7 +923,10 @@ export function CaseDetailPage() {
               </button>
               <button
                 type="submit"
-                disabled={busyKey !== null}
+                disabled={
+                  busyKey !== null ||
+                  (respSupportType === 'selected_needs' && respSelectedNeeds.length === 0)
+                }
                 className="touch-target inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
               >
                 {busyKey === 'resp-req' && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -1191,7 +1217,10 @@ export function CaseDetailPage() {
               </button>
               <button
                 type="submit"
-                disabled={busyKey !== null}
+                disabled={
+                  busyKey !== null ||
+                  (respSupportType === 'selected_needs' && respSelectedNeeds.length === 0)
+                }
                 className="touch-target inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
               >
                 {busyKey === 'food-pledge' && <Loader2 className="w-4 h-4 animate-spin" />}

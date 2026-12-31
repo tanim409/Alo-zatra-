@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
+import { CheckCircle2 } from 'lucide-react';
 import { CaseCard } from '../components/CaseCard';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateViews';
 import { useApp } from '../context/AppContext';
@@ -15,10 +16,20 @@ import type {
   User,
 } from '../types';
 
+type AdminTab =
+  | 'requests'
+  | 'verification'
+  | 'questions'
+  | 'reports'
+  | 'transfers'
+  | 'users'
+  | 'audit';
+
 export function AdminConsole() {
-  const { lang } = useApp();
+  const { lang, districtLabel } = useApp();
   const { user } = useAuth();
 
+  const [tab, setTab] = useState<AdminTab>('requests');
   const [queue, setQueue] = useState<CaseItem[]>([]);
   const [unclaimed, setUnclaimed] = useState<CaseItem[]>([]);
   const [respRequests, setRespRequests] = useState<ResponsibilityRequest[]>([]);
@@ -27,11 +38,19 @@ export function AdminConsole() {
   const [reports, setReports] = useState<ChildReport[]>([]);
   const [questions, setQuestions] = useState<CaseQuestion[]>([]);
   const [transfers, setTransfers] = useState<CaseTransfer[]>([]);
+
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [respReasons, setRespReasons] = useState<Record<string, string>>({});
+  const [verifyNote, setVerifyNote] = useState('Verified after document & community check');
+  const [storyPiiChecked, setStoryPiiChecked] = useState(true);
+  const [convertingReport, setConvertingReport] = useState<ChildReport | null>(null);
+  const [convChildName, setConvChildName] = useState('');
+  const [convAge, setConvAge] = useState('9');
+  const [convPhone, setConvPhone] = useState('+8801000000000');
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [verifyNote, setVerifyNote] = useState('Verified after document & community check');
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const loadAdminData = async (silent = false) => {
     if (!user || user.role !== 'admin') return;
@@ -76,74 +95,35 @@ export function AdminConsole() {
 
   if (!user || user.role !== 'admin') return <Navigate to="/dashboard" replace />;
 
-  const handleVerifyCase = async (caseCode: string, decision: 'verify' | 'reject') => {
+  const runAdminAction = async (fn: () => Promise<void>, okText: string) => {
+    setError(null);
+    setSuccessMsg(null);
     try {
-      await apiFetch(`/cases/${caseCode}/verify`, {
-        method: 'POST',
-        body: JSON.stringify({ decision, note: verifyNote }),
-      });
-      await loadAdminData();
+      await fn();
+      setSuccessMsg(okText);
+      await loadAdminData(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Verification failed');
+      setError(err instanceof Error ? err.message : 'Action failed');
     }
   };
 
-  const handleReviewResp = async (reqId: string, decision: 'approve' | 'reject') => {
-    try {
-      await apiFetch(`/admin/responsibility-requests/${reqId}/review`, {
-        method: 'POST',
-        body: JSON.stringify({
-          decision,
-          note: respReasons[reqId] || undefined,
-        }),
-      });
-      await loadAdminData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Review failed');
-    }
-  };
+  const unrepliedQuestionsCount = questions.filter((q) => !q.admin_reply).length;
+  const openReportsCount = reports.filter((r) => r.status === 'open' || r.status === 'assigned').length;
+  const pendingTransfersCount = transfers.filter((t) => t.status === 'pending').length;
+  const pendingUsersCount = users.filter((u) => u.status === 'pending').length;
 
-  const handleReviewTransfer = async (transferId: string, decision: 'approve' | 'reject') => {
-    try {
-      await apiFetch(`/admin/transfers/${transferId}/review`, {
-        method: 'POST',
-        body: JSON.stringify({ decision }),
-      });
-      await loadAdminData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Transfer review failed');
-    }
-  };
-
-  const handleReplyQuestion = async (qId: string) => {
-    const reply = (replyDrafts[qId] || '').trim();
-    if (reply.length < 2) return;
-    try {
-      await apiFetch(`/admin/questions/${qId}/reply`, {
-        method: 'POST',
-        body: JSON.stringify({ reply }),
-      });
-      setReplyDrafts((prev) => ({ ...prev, [qId]: '' }));
-      await loadAdminData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Reply failed');
-    }
-  };
-
-  const handleVerifyUser = async (userId: string, status: 'verified' | 'suspended') => {
-    try {
-      await apiFetch(`/admin/users/${userId}/verify`, {
-        method: 'POST',
-        body: JSON.stringify({ status }),
-      });
-      await loadAdminData();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'User update failed');
-    }
-  };
+  const tabs: { key: AdminTab; label: string; count: number }[] = [
+    { key: 'requests', label: 'Requests', count: respRequests.length },
+    { key: 'verification', label: 'Verification', count: queue.length },
+    { key: 'questions', label: 'Questions', count: unrepliedQuestionsCount },
+    { key: 'reports', label: 'Reports', count: openReportsCount },
+    { key: 'transfers', label: 'Transfers', count: pendingTransfersCount },
+    { key: 'users', label: 'Users', count: pendingUsersCount },
+    { key: 'audit', label: 'Audit log', count: auditLogs.length },
+  ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div className="p-6 sm:p-8 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-soft text-primary mb-2">
@@ -155,7 +135,7 @@ export function AdminConsole() {
           <p className="text-sm text-muted mt-1">
             {lang === 'bn'
               ? 'অ্যাকাউন্ট ও কেস যাচাই, দায়িত্ব অনুমোদন এবং অডিট লগ পরিচালনা করুন।'
-              : 'Verify accounts and cases, approve responsibility requests, and monitor alerts.'}
+              : 'Live Supabase queues: verify accounts and cases, review requests, and reply to supporters.'}
           </p>
         </div>
         <Link
@@ -166,281 +146,516 @@ export function AdminConsole() {
         </Link>
       </div>
 
-      {loading && <LoadingState />}
-      {error && <ErrorState message={error} onRetry={loadAdminData} />}
-
-      {/* Unclaimed 7-day cases */}
-      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
-        <h2 className="text-xl font-bold">
-          {lang === 'bn'
-            ? `৭+ দিন ধরে দায়িত্বহীন কেস (${unclaimed.length})`
-            : `Unclaimed Verified Cases (7+ days) — ${unclaimed.length}`}
-        </h2>
-        {unclaimed.length === 0 ? (
-          <p className="text-sm text-muted">
-            {lang === 'bn' ? 'কোনো unclaimed কেস নেই।' : 'No unclaimed cases over 7 days.'}
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {unclaimed.map((c) => (
+      {/* Unclaimed 7-day alert strip */}
+      {unclaimed.length > 0 && (
+        <section className="p-5 rounded-2xl border border-border bg-soft space-y-3">
+          <h2 className="text-base font-bold text-primary">
+            Unclaimed Verified Cases (7+ days) — {unclaimed.length}
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {unclaimed.slice(0, 3).map((c) => (
               <CaseCard key={c.id} item={c} />
             ))}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
-      {/* Pending Responsibility Requests */}
-      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
-        <h2 className="text-xl font-bold">
-          {lang === 'bn' ? 'দায়িত্ব গ্রহণের আবেদন' : 'Pending Responsibility Requests'}
-        </h2>
-        {respRequests.length === 0 ? (
-          <p className="text-sm text-muted">
-            {lang === 'bn' ? 'কোনো অপেক্ষমাণ আবেদন নেই।' : 'No pending requests.'}
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {respRequests.map((rr) => (
-              <div
-                key={rr.id}
-                className="p-4 rounded-xl border border-border bg-bg space-y-3 text-sm"
-              >
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
-                  <p>
-                    <strong>Applicant:</strong> {rr.full_name || 'N/A'} ({rr.phone || 'No phone'})
-                  </p>
-                  <p>
-                    <strong>Occupation / Org:</strong> {rr.occupation_or_org || 'N/A'}
-                  </p>
-                  <p>
-                    <strong>Support:</strong> {rr.support_type} • {rr.duration_months} months
-                  </p>
-                  <p>
-                    <strong>Cost:</strong>{' '}
-                    {rr.monthly_cost ? `৳${Number(rr.monthly_cost).toLocaleString()}/mo` : '—'} • Total:{' '}
-                    {rr.total_cost ? `৳${Number(rr.total_cost).toLocaleString()}` : '—'}
-                  </p>
-                  <p>
-                    <strong>Privacy consent:</strong> {rr.privacy_consent ? 'Yes' : 'No'}
-                  </p>
-                  <p className="font-mono text-muted">Case ID: {rr.case_id}</p>
-                </div>
-                {rr.note && (
-                  <p className="text-xs text-muted">
-                    <strong>Note:</strong> {rr.note}
-                  </p>
-                )}
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="text"
-                    placeholder="Decision reason / note (required if rejecting)"
-                    value={respReasons[rr.id] ?? ''}
-                    onChange={(e) =>
-                      setRespReasons((prev) => ({ ...prev, [rr.id]: e.target.value }))
-                    }
-                    className="touch-target flex-1 px-3 py-1.5 rounded-[10px] border border-border bg-card text-xs"
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleReviewResp(rr.id, 'approve')}
-                      className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
-                    >
-                      {lang === 'bn' ? 'অনুমোদন' : 'Approve'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleReviewResp(rr.id, 'reject')}
-                      className="touch-target px-4 py-2 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
-                    >
-                      {lang === 'bn' ? 'বাতিল' : 'Reject'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      {/* 7 Tabs with live pending counts */}
+      <div role="tablist" aria-label="Admin sections" className="flex flex-wrap gap-2">
+        {tabs.map((tItem) => (
+          <button
+            key={tItem.key}
+            role="tab"
+            type="button"
+            aria-selected={tab === tItem.key}
+            onClick={() => setTab(tItem.key)}
+            className={`touch-target inline-flex items-center gap-2 px-4 py-2 rounded-[10px] border text-sm font-medium transition ${
+              tab === tItem.key
+                ? 'bg-primary text-white border-primary'
+                : 'bg-card border-border text-text hover:bg-soft'
+            }`}
+          >
+            <span>{tItem.label}</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                tab === tItem.key ? 'bg-white/20 text-white' : 'bg-soft text-primary'
+              }`}
+            >
+              {tItem.count}
+            </span>
+          </button>
+        ))}
+      </div>
 
-      {/* Case Verification Queue */}
-      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <h2 className="text-xl font-bold">
-            {lang === 'bn' ? 'কেস যাচাই তালিকা' : 'Case Verification Queue'}
-          </h2>
-          <input
-            type="text"
-            value={verifyNote}
-            onChange={(e) => setVerifyNote(e.target.value)}
-            placeholder="Verification note"
-            className="touch-target px-3 py-1.5 rounded-[10px] border border-border bg-bg text-xs w-full sm:w-72"
-          />
+      {successMsg && (
+        <div className="p-4 rounded-2xl border border-primary bg-soft text-primary text-sm flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{successMsg}</span>
         </div>
-        {queue.length === 0 ? (
-          <EmptyState
-            message={
-              lang === 'bn' ? 'যাচাইয়ের জন্য কোনো নতুন কেস নেই।' : 'No submitted cases waiting.'
-            }
-          />
-        ) : (
-          <div className="space-y-3">
-            {queue.map((c) => (
-              <div
-                key={c.id}
-                className="p-4 rounded-xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="text-sm">
-                  <Link
-                    to={`/cases/${c.case_code}`}
-                    className="font-mono font-bold text-primary underline"
-                  >
-                    {c.case_code}
-                  </Link>{' '}
-                  • Age {c.age} • {c.target_class} • {c.district}
-                  {c.upazila ? ` (${c.upazila})` : ''}
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleVerifyCase(c.case_code, 'verify')}
-                    className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
-                  >
-                    {lang === 'bn' ? 'যাচাই করুন' : 'Verify'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleVerifyCase(c.case_code, 'reject')}
-                    className="touch-target px-4 py-2 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
-                  >
-                    {lang === 'bn' ? 'বাতিল' : 'Reject'}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      )}
+      {error && <ErrorState message={error} onRetry={() => void loadAdminData()} />}
+      {loading && <LoadingState />}
 
-      {/* Supporter Questions */}
-      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
-        <h2 className="text-xl font-bold">
-          {lang === 'bn' ? 'সহায়তাকারীদের প্রশ্ন' : 'Supporter Questions'}
-        </h2>
-        {questions.length === 0 ? (
-          <p className="text-sm text-muted">No questions asked yet.</p>
-        ) : (
-          <div className="space-y-3">
-            {questions.map((q) => (
-              <div key={q.id} className="p-4 rounded-xl border border-border bg-bg space-y-2 text-sm">
-                <p className="font-medium">Q: {q.message}</p>
-                <p className="text-xs text-muted font-mono">Case ID: {q.case_id}</p>
-                {q.admin_reply ? (
-                  <p className="text-xs text-primary font-medium">Replied: {q.admin_reply}</p>
-                ) : (
-                  <div className="flex flex-col sm:flex-row gap-2 pt-1">
+      {/* 1. Requests */}
+      {!loading && tab === 'requests' && (
+        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+          <h2 className="text-xl font-bold">Pending Responsibility Requests</h2>
+          {respRequests.length === 0 ? (
+            <EmptyState message="No pending responsibility requests." />
+          ) : (
+            <div className="space-y-3">
+              {respRequests.map((rr) => (
+                <div
+                  key={rr.id}
+                  className="p-4 rounded-xl border border-border bg-bg space-y-3 text-sm"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+                    <p>
+                      <strong>Case:</strong>{' '}
+                      <Link
+                        to={`/cases/${rr.case_code}`}
+                        className="font-mono font-bold text-primary underline"
+                      >
+                        {rr.case_code || 'Case'}
+                      </Link>
+                    </p>
+                    <p>
+                      <strong>Applicant:</strong> {rr.full_name || rr.supporter_name || 'Supporter'} (
+                      {rr.phone || 'No phone'})
+                    </p>
+                    <p>
+                      <strong>Occupation / Org:</strong> {rr.occupation_or_org || 'N/A'}
+                    </p>
+                    <p>
+                      <strong>Support:</strong> {rr.support_type} • {rr.duration_months} months
+                    </p>
+                    <p>
+                      <strong>Cost:</strong>{' '}
+                      {rr.monthly_cost ? `৳${Number(rr.monthly_cost).toLocaleString()}/mo` : '—'} • Total:{' '}
+                      {rr.total_cost ? `৳${Number(rr.total_cost).toLocaleString()}` : '—'}
+                    </p>
+                    <p>
+                      <strong>Privacy consent:</strong> {rr.privacy_consent ? 'Yes' : 'No'}
+                    </p>
+                  </div>
+                  {rr.note && (
+                    <p className="text-xs text-muted">
+                      <strong>Note:</strong> {rr.note}
+                    </p>
+                  )}
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
-                      placeholder="Write a reply to the supporter..."
-                      value={replyDrafts[q.id] ?? ''}
+                      placeholder="Decision reason / note (required if rejecting)"
+                      value={respReasons[rr.id] ?? ''}
                       onChange={(e) =>
-                        setReplyDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
+                        setRespReasons((prev) => ({ ...prev, [rr.id]: e.target.value }))
                       }
                       className="touch-target flex-1 px-3 py-1.5 rounded-[10px] border border-border bg-card text-xs"
                     />
-                    <button
-                      type="button"
-                      onClick={() => void handleReplyQuestion(q.id)}
-                      className="touch-target px-4 py-1.5 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
-                    >
-                      Send Reply
-                    </button>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void runAdminAction(async () => {
+                            await apiFetch(`/admin/responsibility-requests/${rr.id}/review`, {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                decision: 'approve',
+                                note: respReasons[rr.id] || 'Approved by admin',
+                              }),
+                            });
+                          }, `Responsibility approved for ${rr.case_code}.`)
+                        }
+                        className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void runAdminAction(async () => {
+                            await apiFetch(`/admin/responsibility-requests/${rr.id}/review`, {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                decision: 'reject',
+                                note: respReasons[rr.id] || 'Declined by admin',
+                              }),
+                            });
+                          }, `Responsibility declined for ${rr.case_code}.`)
+                        }
+                        className="touch-target px-4 py-2 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
+                      >
+                        Reject
+                      </button>
+                    </div>
                   </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Transfers Queue */}
-      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
-        <h2 className="text-xl font-bold">
-          {lang === 'bn' ? 'এলাকা পরিবর্তনের আবেদন' : `Transfer Requests (${transfers.filter((t) => t.status === 'pending').length} pending)`}
-        </h2>
-        {transfers.length === 0 ? (
-          <p className="text-sm text-muted">No transfer requests yet.</p>
-        ) : (
-          <div className="space-y-2">
-            {transfers.map((tr) => (
-              <div
-                key={tr.id}
-                className="p-4 rounded-xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm"
-              >
-                <div>
-                  <p className="font-semibold">
-                    {tr.from_district} → {tr.to_district} ({tr.status})
-                  </p>
-                  <p className="text-xs text-muted">
-                    {tr.reason}
-                    {tr.expected_date ? ` • Expected: ${tr.expected_date}` : ''}
-                  </p>
                 </div>
-                {tr.status === 'pending' && (
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 2. Verification */}
+      {!loading && tab === 'verification' && (
+        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h2 className="text-xl font-bold">Case Verification Queue</h2>
+            <input
+              type="text"
+              value={verifyNote}
+              onChange={(e) => setVerifyNote(e.target.value)}
+              placeholder="Verification or rejection reason"
+              className="touch-target px-3 py-1.5 rounded-[10px] border border-border bg-bg text-xs w-full sm:w-80"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-muted">
+            <input
+              type="checkbox"
+              checked={storyPiiChecked}
+              onChange={(e) => setStoryPiiChecked(e.target.checked)}
+              className="w-4 h-4 accent-primary"
+            />
+            <span>Confirmed story contains no identifying details before publishing</span>
+          </label>
+          {queue.length === 0 ? (
+            <EmptyState message="No submitted cases waiting for verification." />
+          ) : (
+            <div className="space-y-3">
+              {queue.map((c) => (
+                <div
+                  key={c.id}
+                  className="p-4 rounded-xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="text-sm">
+                    <Link
+                      to={`/cases/${c.case_code}`}
+                      className="font-mono font-bold text-primary underline"
+                    >
+                      {c.case_code}
+                    </Link>{' '}
+                    • Age {c.age} • {c.target_class} • {districtLabel(c.district)}
+                    {c.upazila ? ` (${c.upazila})` : ''}
+                  </div>
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => void handleReviewTransfer(tr.id, 'approve')}
-                      className="touch-target px-3.5 py-1.5 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                      onClick={() =>
+                        void runAdminAction(async () => {
+                          await apiFetch(`/cases/${c.case_code}/verify`, {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              decision: 'verify',
+                              note: verifyNote,
+                              story_pii_checked: storyPiiChecked,
+                            }),
+                          });
+                        }, `Case ${c.case_code} verified.`)
+                      }
+                      className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
                     >
-                      Approve
+                      Verify
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handleReviewTransfer(tr.id, 'reject')}
-                      className="touch-target px-3.5 py-1.5 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
+                      onClick={() =>
+                        void runAdminAction(async () => {
+                          await apiFetch(`/cases/${c.case_code}/verify`, {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              decision: 'reject',
+                              note: verifyNote,
+                              story_pii_checked: true,
+                            }),
+                          });
+                        }, `Case ${c.case_code} rejected.`)
+                      }
+                      className="touch-target px-4 py-2 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
                     >
                       Reject
                     </button>
                   </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
-      {/* Child Reports */}
-      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
-        <h2 className="text-xl font-bold">
-          {lang === 'bn' ? 'রিপোর্টকৃত শিশু' : 'Reported Children Queue'}
-        </h2>
-        {reports.length === 0 ? (
-          <p className="text-sm text-muted">No reports yet.</p>
-        ) : (
-          <div className="space-y-2">
-            {reports.map((r) => (
-              <div
-                key={r.id}
-                className="p-4 rounded-xl border border-border bg-bg text-sm"
-              >
-                <p className="font-semibold">
-                  {r.district} {r.area ? `• ${r.area}` : ''} ({r.status})
-                </p>
-                <p className="text-xs text-muted mt-1">{r.description}</p>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Users & Audit Logs */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* 3. Questions */}
+      {!loading && tab === 'questions' && (
         <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
-          <h2 className="text-xl font-bold">
-            {lang === 'bn' ? 'ব্যবহারকারী অ্যাকাউন্ট' : 'User Accounts'}
-          </h2>
-          <div className="space-y-2 max-h-80 overflow-y-auto">
+          <h2 className="text-xl font-bold">Supporter Questions</h2>
+          {questions.length === 0 ? (
+            <EmptyState message="No questions asked yet." />
+          ) : (
+            <div className="space-y-3">
+              {questions.map((q) => (
+                <div key={q.id} className="p-4 rounded-xl border border-border bg-bg space-y-2 text-sm">
+                  <div className="flex items-center justify-between text-xs text-muted">
+                    <span>
+                      <strong>{q.supporter_name || 'Supporter'}</strong> on{' '}
+                      <Link
+                        to={`/cases/${q.case_code}`}
+                        className="font-mono font-bold text-primary underline"
+                      >
+                        {q.case_code || 'Case'}
+                      </Link>
+                    </span>
+                    <span>{new Date(q.created_at).toLocaleDateString()}</span>
+                  </div>
+                  <p className="font-medium">Q: {q.message}</p>
+                  {q.admin_reply ? (
+                    <p className="text-xs text-primary font-medium">Replied: {q.admin_reply}</p>
+                  ) : (
+                    <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                      <input
+                        type="text"
+                        placeholder="Write a reply to the supporter..."
+                        value={replyDrafts[q.id] ?? ''}
+                        onChange={(e) =>
+                          setReplyDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
+                        }
+                        className="touch-target flex-1 px-3 py-1.5 rounded-[10px] border border-border bg-card text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void runAdminAction(async () => {
+                            const reply = (replyDrafts[q.id] || '').trim();
+                            await apiFetch(`/admin/questions/${q.id}/reply`, {
+                              method: 'POST',
+                              body: JSON.stringify({ reply }),
+                            });
+                            setReplyDrafts((prev) => ({ ...prev, [q.id]: '' }));
+                          }, 'Reply sent to supporter.')
+                        }
+                        className="touch-target px-4 py-1.5 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                      >
+                        Send Reply
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 4. Reports */}
+      {!loading && tab === 'reports' && (
+        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+          <h2 className="text-xl font-bold">Reported Children</h2>
+          {reports.length === 0 ? (
+            <EmptyState message="No child reports yet." />
+          ) : (
+            <div className="space-y-3">
+              {reports.map((r) => (
+                <div
+                  key={r.id}
+                  className="p-4 rounded-xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm"
+                >
+                  <div className="space-y-1">
+                    <p className="font-semibold">
+                      {districtLabel(r.district)} {r.area ? `• ${r.area}` : ''} •{' '}
+                      <span className="capitalize text-primary">{r.status}</span>
+                    </p>
+                    <p className="text-xs text-muted">{r.description}</p>
+                    <p className="text-xs text-muted">
+                      Reporter: {r.reporter_name || 'User'}
+                      {r.assigned_to_name ? ` • Assigned to: ${r.assigned_to_name}` : ''}
+                      {r.converted_case_code ? ` • Case: ${r.converted_case_code}` : ''}
+                    </p>
+                  </div>
+                  {(r.status === 'open' || r.status === 'assigned') && (
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                      {r.status === 'open' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void runAdminAction(async () => {
+                              await apiFetch(`/reports/${r.id}/assign`, {
+                                method: 'POST',
+                                body: JSON.stringify({}),
+                              });
+                            }, 'Report assigned for follow-up.')
+                          }
+                          className="touch-target px-3 py-1.5 rounded-[10px] border border-primary text-primary text-xs font-medium hover:bg-soft transition"
+                        >
+                          Assign
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setConvertingReport(r)}
+                        className="touch-target px-3 py-1.5 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                      >
+                        Create case
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void runAdminAction(async () => {
+                            await apiFetch(`/reports/${r.id}/close`, { method: 'POST' });
+                          }, 'Report closed.')
+                        }
+                        className="touch-target px-3 py-1.5 rounded-[10px] border border-border text-muted text-xs font-medium hover:bg-soft transition"
+                      >
+                        Close
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {convertingReport && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void runAdminAction(async () => {
+                  await apiFetch(`/reports/${convertingReport.id}/convert`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      child_name: convChildName,
+                      age: Number(convAge),
+                      gender: 'boy',
+                      upazila: convertingReport.area || 'Reported Area',
+                      guardian_phone: convPhone,
+                      target_class: 'Class 2',
+                      primary_barrier: 'cost',
+                    }),
+                  });
+                  setConvertingReport(null);
+                  setConvChildName('');
+                }, 'Report converted to a child case.');
+              }}
+              className="p-4 rounded-xl border border-primary/40 bg-soft space-y-3"
+            >
+              <h3 className="text-sm font-bold">
+                Create Case from Report ({districtLabel(convertingReport.district)})
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  required
+                  placeholder="Child name"
+                  value={convChildName}
+                  onChange={(e) => setConvChildName(e.target.value)}
+                  className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-xs"
+                />
+                <input
+                  type="number"
+                  required
+                  min={3}
+                  max={18}
+                  value={convAge}
+                  onChange={(e) => setConvAge(e.target.value)}
+                  className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-xs"
+                />
+                <input
+                  type="text"
+                  required
+                  value={convPhone}
+                  onChange={(e) => setConvPhone(e.target.value)}
+                  className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-xs"
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  className="touch-target px-4 py-1.5 rounded-[10px] bg-primary text-white text-xs font-medium"
+                >
+                  Create Case
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConvertingReport(null)}
+                  className="touch-target px-4 py-1.5 rounded-[10px] border border-border bg-card text-xs"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      )}
+
+      {/* 5. Transfers */}
+      {!loading && tab === 'transfers' && (
+        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+          <h2 className="text-xl font-bold">Transfer Requests</h2>
+          {transfers.length === 0 ? (
+            <EmptyState message="No transfer requests yet." />
+          ) : (
+            <div className="space-y-3">
+              {transfers.map((tr) => (
+                <div
+                  key={tr.id}
+                  className="p-4 rounded-xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm"
+                >
+                  <div>
+                    <p className="font-semibold">
+                      <Link
+                        to={`/cases/${tr.case_code}`}
+                        className="font-mono text-primary underline mr-2"
+                      >
+                        {tr.case_code || 'Case'}
+                      </Link>
+                      {districtLabel(tr.from_district)} → {districtLabel(tr.to_district)} ({tr.status})
+                    </p>
+                    <p className="text-xs text-muted">
+                      Requested by: {tr.requested_by_name || 'User'} • {tr.reason}
+                      {tr.expected_date ? ` • Expected: ${tr.expected_date}` : ''}
+                    </p>
+                  </div>
+                  {tr.status === 'pending' && (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void runAdminAction(async () => {
+                            await apiFetch(`/admin/transfers/${tr.id}/review`, {
+                              method: 'POST',
+                              body: JSON.stringify({ decision: 'approve' }),
+                            });
+                          }, `Transfer approved for ${tr.case_code}.`)
+                        }
+                        className="touch-target px-3.5 py-1.5 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void runAdminAction(async () => {
+                            await apiFetch(`/admin/transfers/${tr.id}/review`, {
+                              method: 'POST',
+                              body: JSON.stringify({ decision: 'reject' }),
+                            });
+                          }, `Transfer rejected for ${tr.case_code}.`)
+                        }
+                        className="touch-target px-3.5 py-1.5 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 6. Users */}
+      {!loading && tab === 'users' && (
+        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+          <h2 className="text-xl font-bold">User Accounts</h2>
+          <div className="space-y-2">
             {users.map((u) => (
               <div
                 key={u.id}
@@ -456,7 +671,14 @@ export function AdminConsole() {
                   {u.status !== 'verified' && (
                     <button
                       type="button"
-                      onClick={() => void handleVerifyUser(u.id, 'verified')}
+                      onClick={() =>
+                        void runAdminAction(async () => {
+                          await apiFetch(`/admin/users/${u.id}/verify`, {
+                            method: 'POST',
+                            body: JSON.stringify({ status: 'verified' }),
+                          });
+                        }, `${u.full_name} verified.`)
+                      }
                       className="px-3 py-1.5 rounded-[10px] bg-primary text-white font-medium"
                     >
                       Verify
@@ -465,7 +687,14 @@ export function AdminConsole() {
                   {u.status !== 'suspended' && u.role !== 'admin' && (
                     <button
                       type="button"
-                      onClick={() => void handleVerifyUser(u.id, 'suspended')}
+                      onClick={() =>
+                        void runAdminAction(async () => {
+                          await apiFetch(`/admin/users/${u.id}/verify`, {
+                            method: 'POST',
+                            body: JSON.stringify({ status: 'suspended' }),
+                          });
+                        }, `${u.full_name} suspended.`)
+                      }
                       className="px-3 py-1.5 rounded-[10px] border border-[#F5C2C2] text-[#8F2424]"
                     >
                       Suspend
@@ -476,32 +705,36 @@ export function AdminConsole() {
             ))}
           </div>
         </section>
+      )}
 
+      {/* 7. Audit log */}
+      {!loading && tab === 'audit' && (
         <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
-          <h2 className="text-xl font-bold">
-            {lang === 'bn' ? 'পরিচয় দেখার অডিট লগ' : 'Identity View Audit Log'}
-          </h2>
-          <div className="space-y-2 max-h-80 overflow-y-auto">
-            {auditLogs.length === 0 ? (
-              <p className="text-xs text-muted">No identity views logged yet.</p>
-            ) : (
-              auditLogs.map((log) => (
-                <div
-                  key={log.id}
-                  className="p-3.5 rounded-xl border border-border bg-bg text-xs"
-                >
+          <h2 className="text-xl font-bold">Identity View Audit Log</h2>
+          {auditLogs.length === 0 ? (
+            <EmptyState message="No identity views logged yet." />
+          ) : (
+            <div className="space-y-2">
+              {auditLogs.map((log) => (
+                <div key={log.id} className="p-3.5 rounded-xl border border-border bg-bg text-xs">
                   <p className="font-semibold">
-                    Role: {log.viewer_role} • Viewed: {log.viewed_fields}
+                    {log.viewer_name || 'User'} ({log.viewer_role}) viewed{' '}
+                    <Link
+                      to={`/cases/${log.case_code}`}
+                      className="font-mono text-primary underline"
+                    >
+                      {log.case_code || 'Case'}
+                    </Link>
                   </p>
                   <p className="text-muted mt-0.5">
-                    Case: {log.case_id} • {new Date(log.viewed_at).toLocaleString()}
+                    Fields: {log.viewed_fields} • {new Date(log.viewed_at).toLocaleString()}
                   </p>
                 </div>
-              ))
-            )}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
-      </div>
+      )}
     </div>
   );
 }

@@ -420,6 +420,7 @@ def test_supporter_request_admin_sees_approves_supporter_sees_private_details(
             "primary_barrier": "child_working",
             "barriers": ["child_working"],
             "has_birth_certificate": False,
+            "needs": [{"need_type": "food_support", "frequency": "monthly", "amount_required": 2000}],
         },
         headers=family_headers,
     )

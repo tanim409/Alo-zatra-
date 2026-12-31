@@ -59,28 +59,38 @@ def record_attendance(
         alert_triggered=alert_triggered,
     )
     db.add(record)
+    db.add(
+        CaseStatusEvent(
+            case_id=case.id,
+            from_status=case.status,
+            to_status=case.status,
+            actor_id=user.id,
+            actor_role=user.role,
+            note=f"Attendance recorded for {req.month}: {pct}% ({req.days_present}/{req.days_open} days)",
+        )
+    )
+
+    notify_ids = {case.submitted_by_id}
+    if case.responsible_supporter_id:
+        notify_ids.add(case.responsible_supporter_id)
+    for adm in db.scalars(select(User).where(User.role == "admin")).all():
+        notify_ids.add(adm.id)
+    notify_ids.discard(user.id)
+
+    title = (
+        f"Low Attendance Alert: {case.case_code}"
+        if alert_triggered
+        else f"Attendance updated: {case.case_code}"
+    )
+    msg = (
+        f"Attendance for {req.month} was {pct}% (below 75%). Please follow up."
+        if alert_triggered
+        else f"Attendance for {req.month} was {pct}% ({req.days_present}/{req.days_open} days)."
+    )
+    for uid in notify_ids:
+        db.add(Notification(user_id=uid, case_id=case.id, title=title, message=msg))
 
     if alert_triggered:
-        # Alert responsible supporter and all admins
-        if case.responsible_supporter_id:
-            db.add(
-                Notification(
-                    user_id=case.responsible_supporter_id,
-                    case_id=case.id,
-                    title=f"Low Attendance Alert: {case.case_code}",
-                    message=f"Attendance for {req.month} was {pct}% (below 75%). Please follow up.",
-                )
-            )
-        admins = db.scalars(select(User).where(User.role == "admin")).all()
-        for admin in admins:
-            db.add(
-                Notification(
-                    user_id=admin.id,
-                    case_id=case.id,
-                    title=f"Low Attendance Alert: {case.case_code}",
-                    message=f"Attendance for {req.month} was {pct}% (below 75%).",
-                )
-            )
         # F9: For child_working cases, create a follow-up task; never stop food support automatically
         barriers = case.barriers or []
         if case.primary_barrier == "child_working" or "child_working" in barriers:
@@ -118,9 +128,19 @@ def list_attendance(db: Session, case_code: str) -> list[AttendanceRecord]:
     )
 
 
+def _enrich_transfer(db: Session, tr: CaseTransfer) -> dict:
+    case = db.get(ChildCase, tr.case_id)
+    req_user = db.get(User, tr.requested_by_id)
+    return {
+        **{c.name: getattr(tr, c.name) for c in tr.__table__.columns},
+        "case_code": case.case_code if case else None,
+        "requested_by_name": (req_user.organization_name or req_user.full_name) if req_user else None,
+    }
+
+
 def create_transfer(
     db: Session, user: User, case_code: str, req: TransferCreateRequest
-) -> CaseTransfer:
+) -> dict:
     case = get_case_by_code(db, case_code)
     is_approved_supporter = (
         case.responsible_supporter_id == user.id
@@ -172,6 +192,31 @@ def create_transfer(
         status="pending",
     )
     db.add(transfer)
+    db.add(
+        CaseStatusEvent(
+            case_id=case.id,
+            from_status=case.status,
+            to_status=case.status,
+            actor_id=user.id,
+            actor_role=user.role,
+            note=f"Transfer requested to {req.to_district}: {req.reason}",
+        )
+    )
+    notify_ids = {case.submitted_by_id}
+    if case.responsible_supporter_id:
+        notify_ids.add(case.responsible_supporter_id)
+    for adm in db.scalars(select(User).where(User.role == "admin")).all():
+        notify_ids.add(adm.id)
+    notify_ids.discard(user.id)
+    for uid in notify_ids:
+        db.add(
+            Notification(
+                user_id=uid,
+                case_id=case.id,
+                title=f"Transfer requested: {case.case_code}",
+                message=f"Transfer requested from {case.district} to {req.to_district}.",
+            )
+        )
     try:
         db.commit()
     except IntegrityError:
@@ -181,31 +226,29 @@ def create_transfer(
             detail="A pending transfer request already exists for this case",
         )
     db.refresh(transfer)
-    return transfer
+    return _enrich_transfer(db, transfer)
 
 
-def list_transfers(db: Session, case_code: str) -> list[CaseTransfer]:
+def list_transfers(db: Session, case_code: str) -> list[dict]:
     case = get_case_by_code(db, case_code)
-    return list(
-        db.scalars(
-            select(CaseTransfer)
-            .where(CaseTransfer.case_id == case.id)
-            .order_by(CaseTransfer.created_at.desc())
-        ).all()
-    )
+    rows = db.scalars(
+        select(CaseTransfer)
+        .where(CaseTransfer.case_id == case.id)
+        .order_by(CaseTransfer.created_at.desc())
+    ).all()
+    return [_enrich_transfer(db, tr) for tr in rows]
 
 
-def list_all_transfers_admin(db: Session) -> list[CaseTransfer]:
-    return list(
-        db.scalars(
-            select(CaseTransfer).order_by(CaseTransfer.created_at.desc()).limit(100)
-        ).all()
-    )
+def list_all_transfers_admin(db: Session) -> list[dict]:
+    rows = db.scalars(
+        select(CaseTransfer).order_by(CaseTransfer.created_at.desc()).limit(100)
+    ).all()
+    return [_enrich_transfer(db, tr) for tr in rows]
 
 
 def review_transfer(
     db: Session, admin: User, transfer_id: uuid.UUID, req: TransferReviewRequest
-) -> CaseTransfer:
+) -> dict:
     transfer = db.get(CaseTransfer, transfer_id)
     if not transfer:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Transfer not found")
@@ -248,7 +291,28 @@ def review_transfer(
         )
     else:
         transfer.status = "rejected"
+        db.add(
+            CaseStatusEvent(
+                case_id=case.id,
+                from_status=case.status,
+                to_status=case.status,
+                actor_id=admin.id,
+                actor_role=admin.role,
+                note=f"Transfer request to {transfer.to_district} rejected",
+            )
+        )
+
+    for uid in {transfer.requested_by_id, case.submitted_by_id}:
+        if uid != admin.id:
+            db.add(
+                Notification(
+                    user_id=uid,
+                    case_id=case.id,
+                    title=f"Transfer {transfer.status}: {case.case_code}",
+                    message=f"Transfer to {transfer.to_district} was {transfer.status}.",
+                )
+            )
 
     db.commit()
     db.refresh(transfer)
-    return transfer
+    return _enrich_transfer(db, transfer)

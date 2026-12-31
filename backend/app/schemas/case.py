@@ -221,7 +221,9 @@ class ResponsibilityReviewRequest(BaseModel):
 class ResponsibilityRequestOut(BaseModel):
     id: uuid.UUID
     case_id: uuid.UUID
+    case_code: str | None = None
     supporter_id: uuid.UUID
+    supporter_name: str | None = None
     status: str
     full_name: str | None = None
     phone: str | None = None
@@ -250,7 +252,9 @@ class CaseQuestionReply(BaseModel):
 class CaseQuestionOut(BaseModel):
     id: uuid.UUID
     case_id: uuid.UUID
+    case_code: str | None = None
     supporter_id: uuid.UUID
+    supporter_name: str | None = None
     message: str
     admin_reply: str | None = None
     replied_at: datetime | None = None
@@ -268,8 +272,10 @@ class SchoolConfirmRequest(BaseModel):
 class IdentityAuditLogOut(BaseModel):
     id: uuid.UUID
     viewer_id: uuid.UUID
+    viewer_name: str | None = None
     viewer_role: str
     case_id: uuid.UUID
+    case_code: str | None = None
     viewed_fields: str
     viewed_at: datetime
 
