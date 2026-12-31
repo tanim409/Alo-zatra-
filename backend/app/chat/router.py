@@ -96,7 +96,9 @@ def post_chat_message(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    masked_input, refusal = validate_and_sanitize_input(db, user.id, req.message)
+    masked_input, refusal = validate_and_sanitize_input(
+        db, user.id, req.message, role=user.role, lang=req.lang
+    )
     conv = _get_or_create_conversation(db, user)
 
     history_rows = db.scalars(

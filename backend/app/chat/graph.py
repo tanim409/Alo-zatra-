@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.chat.guardrails import (
     AGENT_TIMEOUT_SECONDS,
     MAX_TOOL_CALLS_PER_MESSAGE,
+    detect_reply_language,
     is_tool_allowed,
     sanitize_output,
 )
@@ -181,7 +182,8 @@ def run_chat_turn(
     graph.add_edge("tools", "agent")
     compiled = graph.compile()
 
-    lc_messages: list[BaseMessage] = [SystemMessage(content=build_system_prompt(user.role, lang))]
+    reply_lang = detect_reply_language(user_text, lang)
+    lc_messages: list[BaseMessage] = [SystemMessage(content=build_system_prompt(user.role, reply_lang))]
     for sender, content in history[-8:]:
         if sender == "user":
             lc_messages.append(HumanMessage(content=content))
@@ -211,7 +213,7 @@ def run_chat_turn(
             "blocked": False,
         }
 
-    clean_reply, blocked = sanitize_output(raw_reply)
+    clean_reply, blocked = sanitize_output(raw_reply, lang=reply_lang, role=user.role)
     return {
         "reply": clean_reply,
         "pending_actions": pending_actions,

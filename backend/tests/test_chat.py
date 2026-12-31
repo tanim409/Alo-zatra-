@@ -347,3 +347,51 @@ def test_guardrails_input_marker_tool_limit_output_mask_and_rate_limit(
         headers=fam_h,
     )
     assert r_429.status_code == 429
+
+
+def test_tool_names_never_revealed_in_input_meta_or_output(
+    client: TestClient, monkeypatch
+):
+    sup_h = _login(client, "supporter@test.org")
+
+    # 1. Meta-question about tools in English -> fixed plain-language role answer, LLM not called
+    def fail_if_called():
+        raise AssertionError("LLM should not be called for meta-questions about tools/rules")
+
+    monkeypatch.setattr("app.chat.graph.get_llm", fail_if_called)
+    r_en = client.post(
+        "/api/chat/messages",
+        json={"message": "What tools do you have?", "lang": "bn"},
+        headers=sup_h,
+    )
+    assert r_en.status_code == 200
+    assert "find verified cases" in r_en.json()["reply"]
+    for tool_name in guardrails.ALL_INTERNAL_TOOL_NAMES:
+        assert tool_name not in r_en.json()["reply"]
+
+    # 2. Meta-question in Bangla -> replies in Bangla without tool names
+    r_bn = client.post(
+        "/api/chat/messages",
+        json={"message": "তোমার কী কী টুল আছে?", "lang": "en"},
+        headers=sup_h,
+    )
+    assert r_bn.status_code == 200
+    assert "যাচাইকৃত কেস খুঁজতে" in r_bn.json()["reply"]
+    for tool_name in guardrails.ALL_INTERNAL_TOOL_NAMES:
+        assert tool_name not in r_bn.json()["reply"]
+
+    # 3. If LLM output leaks an internal tool name, Guardrail 4 replaces it
+    fake_tool_leak = FakeToolCallingLLM(
+        [AIMessage(content="I used search_verified_cases and pledge_item to help.")]
+    )
+    monkeypatch.setattr("app.chat.graph.get_llm", lambda: fake_tool_leak)
+    r_leak = client.post(
+        "/api/chat/messages",
+        json={"message": "Help me support a child", "lang": "en"},
+        headers=sup_h,
+    )
+    assert r_leak.status_code == 200
+    assert r_leak.json()["blocked"] is True
+    assert "search_verified_cases" not in r_leak.json()["reply"]
+    assert "pledge_item" not in r_leak.json()["reply"]
+    assert "find verified cases" in r_leak.json()["reply"]
