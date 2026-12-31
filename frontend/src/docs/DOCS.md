@@ -10,7 +10,7 @@ Alo Zatra connects out-of-school and street children to verified supporters, sch
 
 - **Backend**: Python 3.12, FastAPI, SQLAlchemy, Alembic, Pydantic, PostgreSQL (Supabase), JWT auth, bcrypt, Redis rate limiting (in-memory fallback)
 - **Frontend**: React 19, TypeScript, Tailwind CSS v4, Vite, React Router
-- **Database & Storage**: Supabase PostgreSQL (RLS enabled on every table; all data served through FastAPI) + private Supabase Storage bucket with short-lived signed URLs
+- **Database & Storage**: Supabase PostgreSQL (RLS enabled on every table; all data served through FastAPI) + private Supabase Storage bucket for proof documents with short-lived signed URLs
 - **Real-time Notifications**: Transactional outbox / same-transaction inserts + FastAPI SSE stream with 10-second polling fallback
 - **Deployment**: Docker & Docker Compose (`redis`, `backend`, `frontend` via nginx with SPA fallback)
 
@@ -25,7 +25,7 @@ Alo Zatra connects out-of-school and street children to verified supporters, sch
   - **Track tab**: Only their own admin-approved children (step-specific admission proof, fee receipt, monthly attendance, and food delivery status).
   - **My requests tab**: Latest status per case, clickable to open the case.
 - **Admin (`admin`)**: Verifies/rejects cases (with required reason), approves/proposes/rejects responsibility offers, approves proofs and attendance, replies to supporter messages, handles reports/transfers, and reviews audit logs.
-- **Identity protection**: Name, photo, full address, guardian phone, school name, and workplace name stay hidden until admin approves responsibility. Every identity view is recorded in `identity_audit_logs`.
+- **Identity protection**: Name, full address, guardian phone, school name, and workplace name stay hidden until admin approves responsibility. Every identity view is recorded in `identity_audit_logs`.
 
 ---
 
@@ -47,7 +47,7 @@ Alo Zatra connects out-of-school and street children to verified supporters, sch
 ## 4. Agentic Chatbot (LangGraph + Groq)
 
 - **Orchestration & Model**: LangGraph state graph inside FastAPI using Groq (`openai/gpt-oss-20b`). API key stays strictly on the backend.
-- **Privacy**: Phone numbers and long ID numbers are masked before reaching the LLM. Child names, photos, addresses, guardian phones, and birth registration numbers are never sent.
+- **Privacy**: Phone numbers and long ID numbers are masked before reaching the LLM. Child names, addresses, guardian phones, and birth registration numbers are never sent.
 - **Guardrails**:
   1. Input validation (login required, 500-char max, 10 msg/min rate limit, off-topic/rule-change refusal, PII masking).
   2. Server-side role tool allow-list, Pydantic schemas, ownership checks, max 5 tool calls, 20s timeout.
@@ -71,7 +71,7 @@ docker compose --env-file frontend/.env up --build -d
 
 | Tool / Service | Category | Purpose in Alo Zatra | Data Shared / Privacy Notes |
 | --- | --- | --- | --- |
-| Supabase (PostgreSQL + Storage) | Infrastructure / Database | Primary database, migrations, private proof/photo storage | Synthetic demo data only; RLS enabled; signed URLs |
+| Supabase (PostgreSQL + Storage) | Infrastructure / Database | Primary database, migrations, private proof storage | Synthetic demo data only; RLS enabled; signed URLs |
 | Groq API (`openai/gpt-oss-20b`) | AI / LLM Inference | Powers the in-app role-aware helper chatbot | Masked text and non-identifying fields only; no PII/keys |
 | LangGraph | AI Orchestration | Stateful tool routing and guardrail enforcement for chatbot | Runs inside FastAPI backend |
 | Google Identity Services (`google-auth`) | Authentication / OAuth | Optional Google Sign-In / Sign-Up | Standard OAuth ID token verified server-side; admin blocked |
@@ -86,6 +86,8 @@ docker compose --env-file frontend/.env up --build -d
 
 ## 7. Simulated Parts & Limitations
 
+- **No separate School role/portal**: Schools do not have their own accounts. The approved responsible supporter submits school name, admission proof, fee receipt, and monthly attendance with proof files, and an admin reviews/approves each record.
+- **No child photo upload**: Child photos are not collected in this version.
 - Demo account verification is simulated and clearly labelled.
 - Item-wise and monthly food support pledges record commitments only; no real money or payment gateway is integrated.
 - All seeded children, phone numbers, and school records are 100% synthetic.

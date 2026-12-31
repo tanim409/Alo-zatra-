@@ -19,7 +19,7 @@ Poor and street children stay out of school. Families do not know where to ask f
 
 `Apply → admin verification → supporter takes responsibility → admin approval → admission and fee proof → attendance follow-up`.
 
-Children's private details (name, photo, full address, guardian phone, school and workplace names) stay hidden until admin approves responsibility. Every identity view is logged.
+Children's private details (name, full address, guardian phone, school and workplace names) stay hidden until admin approves responsibility. Every identity view is logged.
 
 ---
 
@@ -122,4 +122,7 @@ One-click demo login buttons are also available on `/login`.
 
 ## Limitations
 
-See [DOCS.md](DOCS.md) (also rendered publicly at `/docs`).
+- **No separate School role/portal**: Schools do not log in directly. The approved responsible supporter submits the school name, admission proof, fee receipt, and monthly attendance records, and an admin reviews and approves each one.
+- **No direct school-system integration**: School enrollment, fees, and attendance are manually entered and verified rather than synced with government or school databases.
+- **No child photos**: Child photos are intentionally not collected or uploaded in this version.
+- See [DOCS.md](DOCS.md) (also rendered publicly at `/docs`) for full technical details.
