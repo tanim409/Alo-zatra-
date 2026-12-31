@@ -13,6 +13,12 @@ from app.models.case import (
     ItemPledge,
     ResponsibilityRequest,
 )
+from app.models.chat import (
+    ChatConversation,
+    ChatMessage,
+    ChatPendingAction,
+    ChatToolLog,
+)
 from app.models.lookup import Barrier, District, NeedType
 from app.models.notification import ChildReport, Notification
 from app.models.user import User
@@ -26,6 +32,10 @@ __all__ = [
     "CaseQuestion",
     "CaseStatusEvent",
     "CaseTransfer",
+    "ChatConversation",
+    "ChatMessage",
+    "ChatPendingAction",
+    "ChatToolLog",
     "ChildCase",
     "ChildReport",
     "District",

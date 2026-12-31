@@ -47,7 +47,18 @@ export function DocsPage() {
       </section>
 
       <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-2">
-        <h2 className="text-lg font-bold">5. Third-Party & AI Disclosure</h2>
+        <h2 className="text-lg font-bold">5. Agentic Chatbot (LangGraph + Groq)</h2>
+        <ul className="list-disc list-inside space-y-1 text-muted">
+          <li><strong>Provider & Model:</strong> Groq (<code>llama-3.3-70b-versatile</code>) orchestrated via LangGraph inside FastAPI. The API key stays on the backend only.</li>
+          <li><strong>Data sent to LLM:</strong> Masked user messages (phone numbers and 10+ digit IDs stripped) and allow-listed, non-identifying tool results (never child names, photos, addresses, phones, or birth numbers).</li>
+          <li><strong>Role Tools:</strong> Common (<code>explain_process</code>); Family (<code>list_my_applications</code>, <code>get_my_application_status</code>, <code>get_required_documents</code>, <code>start_application</code>); Supporter (<code>search_verified_cases</code>, <code>get_case_needs</code>, <code>list_my_requests</code>, <code>list_my_children</code>, <code>pledge_item</code>, <code>request_responsibility</code>); Admin read-only (<code>get_pending_counts</code>, <code>list_pending_cases</code>, <code>get_case_summary</code>, <code>list_pending_requests</code>, <code>list_low_attendance</code>).</li>
+          <li><strong>Four Guardrails:</strong> (1) Input length (500 chars), rate limit (10/min), off-topic/rule-change/other-user refusal, PII masking; (2) Role tool allow-list, Pydantic validation, ownership checks, max 5 tool calls, 20s timeout; (3) Explicit Confirm/Cancel card required within 5 minutes for writes (<code>pledge_item</code>); (4) Output PII/key scanning with safe fallback.</li>
+          <li><strong>Limitations:</strong> AI can make mistakes; admin verification/approvals and private forms are never executed directly in chat.</li>
+        </ul>
+      </section>
+
+      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-2">
+        <h2 className="text-lg font-bold">6. Third-Party & AI Disclosure</h2>
         <p className="text-muted">
           Built with FastAPI, SQLAlchemy, Alembic, React, Tailwind CSS, Lucide Icons, and PostgreSQL/Storage hosted on Supabase.
           AI coding assistance was used during development; all logic, privacy rules, and tests were verified directly against the codebase.

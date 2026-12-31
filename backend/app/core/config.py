@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
     DB_SCHEMA: str = "public"
+    LLM_PROVIDER: str = "groq"
+    LLM_MODEL: str = "llama-3.3-70b-versatile"
+    LLM_API_KEY: str = ""
 
     @property
     def cors_origins_list(self) -> list[str]:

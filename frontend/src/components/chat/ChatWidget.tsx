@@ -1,0 +1,411 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  Loader2,
+  MessageCircle,
+  Send,
+  Volume2,
+  X,
+} from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
+import { apiFetch } from '../../lib/api';
+
+interface ChatMsg {
+  id: string;
+  sender: 'user' | 'assistant';
+  content: string;
+  blocked?: boolean;
+  created_at?: string;
+}
+
+interface PendingAction {
+  id: string;
+  action_type: string;
+  summary: string;
+  status: string;
+  expires_at: string;
+}
+
+interface HistoryResponse {
+  conversation_id: string | null;
+  messages: ChatMsg[];
+  pending_actions: PendingAction[];
+}
+
+interface PostResponse {
+  conversation_id: string;
+  reply: string;
+  blocked: boolean;
+  pending_actions: PendingAction[];
+}
+
+export function ChatWidget() {
+  const { user } = useAuth();
+  const { highContrast, largeText } = useApp();
+
+  const [open, setOpen] = useState(false);
+  const [chatLang, setChatLang] = useState<'bn' | 'en'>('bn');
+  const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [pendingActions, setPendingActions] = useState<PendingAction[]>([]);
+  const [input, setInput] = useState('');
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const listEndRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const isBn = chatLang === 'bn';
+
+  useEffect(() => {
+    if (!user || !open) return;
+    setLoadingHistory(true);
+    setError(null);
+    apiFetch<HistoryResponse>('/api/chat/messages')
+      .then((res) => {
+        setMessages(res.messages);
+        setPendingActions(res.pending_actions);
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : 'Failed to load chat');
+      })
+      .finally(() => setLoadingHistory(false));
+  }, [user?.id, open]);
+
+  useEffect(() => {
+    if (open) {
+      listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      inputRef.current?.focus();
+    }
+  }, [open, messages.length, pendingActions.length]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  if (!user) return null;
+
+  const suggestionsByRole: Record<string, { bn: string; en: string }[]> = {
+    family: [
+      { bn: 'আমার আবেদনগুলোর অবস্থা কী?', en: 'What is the status of my applications?' },
+      { bn: 'আবেদনের জন্য কী কী কাগজ লাগবে?', en: 'What documents are required to apply?' },
+      { bn: 'নতুন শিশুর জন্য আবেদন শুরু করব কীভাবে?', en: 'How do I start a new application?' },
+    ],
+    supporter: [
+      { bn: 'সহায়তা প্রয়োজন এমন যাচাইকৃত কেস দেখাও', en: 'Show verified cases needing support' },
+      { bn: 'আমার দায়িত্বের আবেদনগুলোর অবস্থা কী?', en: 'What is the status of my requests?' },
+      { bn: 'আমার দায়িত্বপ্রাপ্ত শিশুদের উপস্থিতি দেখাও', en: 'Show attendance for my children' },
+    ],
+    admin: [
+      { bn: 'পেন্ডিং কিউগুলোর সংখ্যা দেখাও', en: 'Show pending queue counts' },
+      { bn: 'যাচাইয়ের অপেক্ষায় থাকা কেসগুলো দেখাও', en: 'List pending cases for verification' },
+      { bn: '৭৫%-এর কম উপস্থিতির কেস দেখাও', en: 'List cases with attendance below 75%' },
+    ],
+  };
+
+  const suggestions = suggestionsByRole[user.role] || suggestionsByRole.family;
+
+  const speakText = (text: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = isBn ? 'bn-BD' : 'en-US';
+    window.speechSynthesis.speak(utter);
+  };
+
+  const sendMessage = async (textToSend?: string) => {
+    const content = (textToSend ?? input).trim();
+    if (!content || sending) return;
+    if (content.length > 500) {
+      setError(isBn ? 'বার্তা ৫০০ অক্ষরের মধ্যে রাখুন।' : 'Keep your message under 500 characters.');
+      return;
+    }
+
+    setError(null);
+    if (!textToSend) setInput('');
+    const optimisticId = `tmp-${Date.now()}`;
+    setMessages((prev) => [...prev, { id: optimisticId, sender: 'user', content }]);
+    setSending(true);
+    try {
+      const res = await apiFetch<PostResponse>('/api/chat/messages', {
+        method: 'POST',
+        body: JSON.stringify({ message: content, lang: chatLang }),
+      });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `bot-${Date.now()}`,
+          sender: 'assistant',
+          content: res.reply,
+          blocked: res.blocked,
+        },
+      ]);
+      if (res.pending_actions?.length) {
+        setPendingActions((prev) => [...res.pending_actions, ...prev]);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : isBn
+          ? 'সহায়ক সাময়িকভাবে অনুপলব্ধ। অ্যাপের অন্যান্য অংশ স্বাভাবিকভাবে কাজ করছে।'
+          : 'Assistant is temporarily unavailable. Other pages keep working.'
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleAction = async (actionId: string, decision: 'confirm' | 'cancel') => {
+    setActionBusyId(actionId);
+    setError(null);
+    try {
+      const res = await apiFetch<{ id: string; status: string; summary: string }>(
+        `/api/chat/actions/${actionId}/${decision}`,
+        { method: 'POST' }
+      );
+      setPendingActions((prev) => prev.filter((a) => a.id !== actionId));
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `act-${Date.now()}`,
+          sender: 'assistant',
+          content:
+            res.status === 'confirmed'
+              ? isBn
+                ? `সম্পন্ন হয়েছে: ${res.summary}`
+                : `Confirmed: ${res.summary}`
+              : isBn
+              ? `বাতিল করা হয়েছে: ${res.summary}`
+              : `Cancelled: ${res.summary}`,
+        },
+      ]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Action failed');
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const surfaceClass = highContrast
+    ? 'bg-black text-white border-white'
+    : 'bg-card text-text border-border';
+
+  return (
+    <>
+      {!open && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label={isBn ? 'শিক্ষাসেতু সহায়ক খুলুন' : 'Open ShikkhaSetu helper'}
+          className="fixed bottom-20 md:bottom-6 right-5 z-40 touch-target inline-flex items-center gap-2 px-4 py-3 rounded-full bg-primary text-white shadow-lg hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition"
+        >
+          <MessageCircle className="w-5 h-5" />
+          <span className="text-sm font-semibold">
+            {isBn ? 'সহায়ক' : 'Helper'}
+          </span>
+        </button>
+      )}
+
+      {open && (
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-label={isBn ? 'শিক্ষাসেতু চ্যাট সহায়ক' : 'ShikkhaSetu Chat Helper'}
+          className={`fixed inset-0 sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[410px] sm:h-[600px] sm:rounded-2xl border shadow-2xl z-50 flex flex-col overflow-hidden ${surfaceClass} ${
+            largeText ? 'text-base' : 'text-sm'
+          }`}
+        >
+          {/* Header */}
+          <div className="px-4 py-3 border-b border-border bg-primary text-white flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-bold text-sm">
+                {isBn ? 'শিক্ষাসেতু সহায়ক' : 'ShikkhaSetu Helper'}
+              </h2>
+              <p className="text-[11px] text-white/85">
+                {isBn
+                  ? 'AI ভুল করতে পারে। ব্যক্তিগত তথ্য লিখবেন না।'
+                  : 'AI can make mistakes. Do not type private information.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setChatLang((l) => (l === 'bn' ? 'en' : 'bn'))}
+                className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold"
+                aria-label="Toggle chat language"
+              >
+                {isBn ? 'EN' : 'বাং'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label={isBn ? 'চ্যাট বন্ধ করুন' : 'Close chat'}
+                className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Messages */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-bg/50">
+            {loadingHistory ? (
+              <div className="flex items-center gap-2 text-xs text-muted py-4">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>{isBn ? 'লোড হচ্ছে...' : 'Loading...'}</span>
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="space-y-2">
+                <p className="text-xs text-muted">
+                  {isBn
+                    ? 'নিচের যেকোনো একটি প্রশ্ন বেছে নিন বা লিখুন:'
+                    : 'Choose a suggestion below or type your question:'}
+                </p>
+              </div>
+            ) : (
+              messages.map((m) => (
+                <div
+                  key={m.id}
+                  className={`flex flex-col ${
+                    m.sender === 'user' ? 'items-end' : 'items-start'
+                  }`}
+                >
+                  <div
+                    className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl whitespace-pre-wrap ${
+                      m.sender === 'user'
+                        ? 'bg-primary text-white rounded-br-sm'
+                        : highContrast
+                        ? 'bg-neutral-900 text-white border border-white rounded-bl-sm'
+                        : 'bg-card text-text border border-border rounded-bl-sm'
+                    }`}
+                  >
+                    <p>{m.content}</p>
+                    {m.sender === 'assistant' && (
+                      <button
+                        type="button"
+                        onClick={() => speakText(m.content)}
+                        aria-label={isBn ? 'শুনুন' : 'Listen'}
+                        className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-primary underline"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>{isBn ? 'শুনুন' : 'Listen'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+
+            {/* Confirmation cards */}
+            {pendingActions.map((act) => (
+              <div
+                key={act.id}
+                className="p-3.5 rounded-2xl border border-primary/40 bg-soft/60 space-y-2.5"
+              >
+                <p className="text-xs font-semibold text-primary">
+                  {isBn ? 'নিশ্চিতকরণ প্রয়োজন' : 'Confirmation required'}
+                </p>
+                <p className="text-xs text-text">{act.summary}</p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={actionBusyId === act.id}
+                    onClick={() => void handleAction(act.id, 'confirm')}
+                    className="touch-target inline-flex items-center gap-1 px-3 py-1.5 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>{isBn ? 'নিশ্চিত করুন' : 'Confirm'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionBusyId === act.id}
+                    onClick={() => void handleAction(act.id, 'cancel')}
+                    className="touch-target px-3 py-1.5 rounded-[10px] border border-border bg-card text-text text-xs font-medium hover:bg-bg disabled:opacity-60"
+                  >
+                    {isBn ? 'বাতিল' : 'Cancel'}
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {sending && (
+              <div className="flex items-center gap-2 text-xs text-muted">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>{isBn ? 'উত্তর তৈরি হচ্ছে...' : 'Thinking...'}</span>
+              </div>
+            )}
+
+            {error && (
+              <div
+                role="alert"
+                className="p-2.5 rounded-xl border border-[#F5C2C2] bg-[#FDECEC] text-[#8F2424] text-xs flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <div ref={listEndRef} />
+          </div>
+
+          {/* 3 Suggestion buttons per role */}
+          <div className="px-3 pt-2 pb-1 border-t border-border bg-card flex flex-wrap gap-1.5">
+            {suggestions.map((s, idx) => {
+              const label = isBn ? s.bn : s.en;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={sending}
+                  onClick={() => void sendMessage(label)}
+                  className="px-2.5 py-1 rounded-full border border-border bg-bg hover:bg-soft text-[11px] font-medium text-text transition disabled:opacity-50 text-left"
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Input */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendMessage();
+            }}
+            className="p-3 border-t border-border bg-card flex items-center gap-2"
+          >
+            <input
+              ref={inputRef}
+              type="text"
+              maxLength={500}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={
+                isBn ? 'শিক্ষাসেতু সম্পর্কে জিজ্ঞাসা করুন...' : 'Ask about ShikkhaSetu...'
+              }
+              aria-label={isBn ? 'চ্যাট বার্তা' : 'Chat message'}
+              className="touch-target flex-1 px-3 py-2 rounded-[10px] border border-border bg-bg text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            />
+            <button
+              type="submit"
+              disabled={sending || !input.trim()}
+              aria-label={isBn ? 'পাঠান' : 'Send'}
+              className="touch-target px-3.5 py-2 rounded-[10px] bg-primary text-white hover:bg-primary-hover disabled:opacity-50 transition"
+            >
+              <Send className="w-4 h-4" />
+            </button>
+          </form>
+        </section>
+      )}
+    </>
+  );
+}

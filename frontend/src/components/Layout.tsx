@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, Contrast, Menu, ShieldCheck, Type, X } from 'lucide-react';
+import { ChatWidget } from './chat/ChatWidget';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
@@ -252,6 +253,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <main className="flex-1 w-full max-w-6xl mx-auto px-4">{children}</main>
+      <ChatWidget />
 
       {/* Footer */}
       <footer className="border-t border-border bg-card mt-20">
