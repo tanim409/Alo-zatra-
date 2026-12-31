@@ -40,6 +40,26 @@ export function Layout({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const roleBadgeLabel =
+    user?.role === 'admin'
+      ? lang === 'bn'
+        ? 'অ্যাডমিন'
+        : 'Admin'
+      : user?.role === 'supporter'
+      ? lang === 'bn'
+        ? 'সহায়তাকারী প্রোফাইল'
+        : 'Supporter Profile'
+      : lang === 'bn'
+      ? 'শিক্ষার্থী প্রোফাইল'
+      : 'Student Profile';
+
+  const roleBadgeStyle =
+    user?.role === 'admin'
+      ? 'bg-[#FFF3E8] text-[#9A4B16] border-[#F3D1B0]'
+      : user?.role === 'supporter'
+      ? 'bg-[#EAF2FB] text-[#174E86] border-[#C3DAF4]'
+      : 'bg-soft text-primary border-primary/25';
+
   return (
     <div className="min-h-screen flex flex-col bg-bg text-text">
       {/* Sticky Header */}
@@ -180,16 +200,25 @@ export function Layout({ children }: { children: React.ReactNode }) {
             )}
 
             {user ? (
-              <button
-                type="button"
-                onClick={() => {
-                  logout();
-                  navigate('/');
-                }}
-                className="hidden sm:inline-flex touch-target items-center px-3.5 py-2 rounded-[10px] border border-border bg-card text-sm font-medium hover:bg-soft hover:text-primary transition"
-              >
-                {t.navLogout}
-              </button>
+              <div className="hidden sm:flex items-center gap-2">
+                <span
+                  title={user.full_name}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold ${roleBadgeStyle}`}
+                >
+                  <span className="hidden lg:inline">{user.full_name} •</span>
+                  <span>{roleBadgeLabel}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    navigate('/');
+                  }}
+                  className="touch-target inline-flex items-center px-3.5 py-2 rounded-[10px] border border-border bg-card text-sm font-medium hover:bg-soft hover:text-primary transition"
+                >
+                  {t.navLogout}
+                </button>
+              </div>
             ) : (
               <Link
                 to="/login"
@@ -231,6 +260,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </a>
             {user && (
               <>
+                <div className="px-3 py-2 flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted truncate">{user.full_name}</span>
+                  <span
+                    className={`inline-flex items-center px-2.5 py-1 rounded-full border text-xs font-semibold ${roleBadgeStyle}`}
+                  >
+                    {roleBadgeLabel}
+                  </span>
+                </div>
                 <Link
                   to={user.role === 'admin' ? '/admin' : '/dashboard'}
                   onClick={() => setMenuOpen(false)}
