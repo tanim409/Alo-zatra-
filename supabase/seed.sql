@@ -1,20 +1,80 @@
 -- ShikkhaSetu Synthetic Demo Seed Data
 -- Run once against Supabase PostgreSQL. All data is synthetic for hackathon demonstration.
 
--- 1. Lookup: Districts
+-- 1. Lookup: Districts (All 64 districts of Bangladesh)
 INSERT INTO districts (code, name_en, name_bn) VALUES
+  -- Dhaka Division (13)
   ('dhaka', 'Dhaka', 'ঢাকা'),
-  ('chattogram', 'Chattogram', 'চট্টগ্রাম'),
-  ('rajshahi', 'Rajshahi', 'রাজশাহী'),
-  ('khulna', 'Khulna', 'খুলনা'),
-  ('sylhet', 'Sylhet', 'সিলেট'),
-  ('barishal', 'Barishal', 'বরিশাল'),
-  ('rangpur', 'Rangpur', 'রংপুর'),
-  ('mymensingh', 'Mymensingh', 'ময়মনসিংহ'),
+  ('faridpur', 'Faridpur', 'ফরিদপুর'),
   ('gazipur', 'Gazipur', 'গাজীপুর'),
+  ('gopalganj', 'Gopalganj', 'গোপালগঞ্জ'),
+  ('kishoreganj', 'Kishoreganj', 'কিশোরগঞ্জ'),
+  ('madaripur', 'Madaripur', 'মাদারীপুর'),
+  ('manikganj', 'Manikganj', 'মানিকগঞ্জ'),
+  ('munshiganj', 'Munshiganj', 'মুন্সীগঞ্জ'),
   ('narayanganj', 'Narayanganj', 'নারায়ণগঞ্জ'),
+  ('narsingdi', 'Narsingdi', 'নরসিংদী'),
+  ('rajbari', 'Rajbari', 'রাজবাড়ী'),
+  ('shariatpur', 'Shariatpur', 'শরীয়তপুর'),
+  ('tangail', 'Tangail', 'টাঙ্গাইল'),
+  -- Chattogram Division (11)
+  ('bandarban', 'Bandarban', 'বান্দরবান'),
+  ('brahmanbaria', 'Brahmanbaria', 'ব্রাহ্মণবাড়িয়া'),
+  ('chandpur', 'Chandpur', 'চাঁদপুর'),
+  ('chattogram', 'Chattogram', 'চট্টগ্রাম'),
+  ('coxsbazar', 'Cox''s Bazar', 'কক্সবাজার'),
   ('cumilla', 'Cumilla', 'কুমিল্লা'),
-  ('bogura', 'Bogura', 'বগুড়া')
+  ('feni', 'Feni', 'ফেনী'),
+  ('khagrachhari', 'Khagrachhari', 'খাগড়াছড়ি'),
+  ('lakshmipur', 'Lakshmipur', 'লক্ষ্মীপুর'),
+  ('noakhali', 'Noakhali', 'নোয়াখালী'),
+  ('rangamati', 'Rangamati', 'রাঙামাটি'),
+  -- Rajshahi Division (8)
+  ('bogura', 'Bogura', 'বগুড়া'),
+  ('chapainawabganj', 'Chapainawabganj', 'চাঁপাইনবাবগঞ্জ'),
+  ('joypurhat', 'Joypurhat', 'জয়পুরহাট'),
+  ('naogaon', 'Naogaon', 'নওগাঁ'),
+  ('natore', 'Natore', 'নাটোর'),
+  ('pabna', 'Pabna', 'পাবনা'),
+  ('rajshahi', 'Rajshahi', 'রাজশাহী'),
+  ('sirajganj', 'Sirajganj', 'সিরাজগঞ্জ'),
+  -- Khulna Division (10)
+  ('bagerhat', 'Bagerhat', 'বাগেরহাট'),
+  ('chuadanga', 'Chuadanga', 'চুয়াডাঙ্গা'),
+  ('jashore', 'Jashore', 'যশোর'),
+  ('jhenaidah', 'Jhenaidah', 'ঝিনাইদহ'),
+  ('khulna', 'Khulna', 'খুলনা'),
+  ('kushtia', 'Kushtia', 'কুষ্টিয়া'),
+  ('magura', 'Magura', 'মাগুরা'),
+  ('meherpur', 'Meherpur', 'মেহেরপুর'),
+  ('narail', 'Narail', 'নড়াইল'),
+  ('satkhira', 'Satkhira', 'সাতক্ষীরা'),
+  -- Barishal Division (6)
+  ('barguna', 'Barguna', 'বরগুনা'),
+  ('barishal', 'Barishal', 'বরিশাল'),
+  ('bhola', 'Bhola', 'ভোলা'),
+  ('jhalokathi', 'Jhalokathi', 'ঝালকাঠি'),
+  ('patuakhali', 'Patuakhali', 'পটুয়াখালী'),
+  ('pirojpur', 'Pirojpur', 'পিরোজপুর'),
+  -- Sylhet Division (4)
+  ('habiganj', 'Habiganj', 'হবিগঞ্জ'),
+  ('moulvibazar', 'Moulvibazar', 'মৌলভীবাজার'),
+  ('sunamganj', 'Sunamganj', 'সুনামগঞ্জ'),
+  ('sylhet', 'Sylhet', 'সিলেট'),
+  -- Rangpur Division (8)
+  ('dinajpur', 'Dinajpur', 'দিনাজপুর'),
+  ('gaibandha', 'Gaibandha', 'গাইবান্ধা'),
+  ('kurigram', 'Kurigram', 'কুড়িগ্রাম'),
+  ('lalmonirhat', 'Lalmonirhat', 'লালমনিরহাট'),
+  ('nilphamari', 'Nilphamari', 'নীলফামারী'),
+  ('panchagarh', 'Panchagarh', 'পঞ্চগড়'),
+  ('rangpur', 'Rangpur', 'রংপুর'),
+  ('thakurgaon', 'Thakurgaon', 'ঠাকুরগাঁও'),
+  -- Mymensingh Division (4)
+  ('jamalpur', 'Jamalpur', 'জামালপুর'),
+  ('mymensingh', 'Mymensingh', 'ময়মনসিংহ'),
+  ('netrokona', 'Netrokona', 'নেত্রকোণা'),
+  ('sherpur', 'Sherpur', 'শেরপুর')
 ON CONFLICT (code) DO NOTHING;
 
 -- 2. Lookup: Barriers
