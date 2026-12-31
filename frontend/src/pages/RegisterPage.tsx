@@ -41,17 +41,17 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="max-w-md mx-auto px-4 py-12">
-      <div className="p-6 sm:p-8 rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+    <div className="max-w-md mx-auto py-12">
+      <div className="p-6 sm:p-8 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
         <h1 className="text-2xl font-bold mb-2">{t.navRegister}</h1>
-        <p className="text-xs text-[var(--muted)] mb-6">
+        <p className="text-xs text-muted mb-6">
           Self-registered accounts start as pending and never grant access to a child’s identity until verified by an admin.
         </p>
 
         {error && (
           <div
             role="alert"
-            className="mb-4 p-3 rounded-xl border border-[#D7A69F] bg-[#F7ECEA] text-[#7D2E25] text-sm"
+            className="mb-4 p-3 rounded-xl border border-[#F5C2C2] bg-[#FDECEC] text-[#8F2424] text-sm"
           >
             {error}
           </div>
@@ -66,7 +66,7 @@ export function RegisterPage() {
               id="reg-role"
               value={role}
               onChange={(e) => setRole(e.target.value as 'family' | 'supporter' | 'school')}
-              className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
             >
               <option value="supporter">Supporter (Individual / NGO)</option>
               <option value="family">Family / Helper</option>
@@ -85,7 +85,7 @@ export function RegisterPage() {
               minLength={2}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
             />
           </div>
 
@@ -99,7 +99,7 @@ export function RegisterPage() {
                 type="text"
                 value={organizationName}
                 onChange={(e) => setOrganizationName(e.target.value)}
-                className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
               />
             </div>
           )}
@@ -114,7 +114,7 @@ export function RegisterPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
             />
           </div>
 
@@ -129,7 +129,7 @@ export function RegisterPage() {
               minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
             />
           </div>
 
@@ -143,7 +143,7 @@ export function RegisterPage() {
                 type="text"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
               />
             </div>
             <div>
@@ -154,7 +154,7 @@ export function RegisterPage() {
                 id="reg-district"
                 value={district}
                 onChange={(e) => setDistrict(e.target.value)}
-                className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
               >
                 <option value="">Select</option>
                 {lookups?.districts.map((d) => (
@@ -169,15 +169,15 @@ export function RegisterPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="touch-target w-full px-4 py-3 rounded-xl bg-[var(--primary)] text-[#FAF8F3] font-medium hover:bg-[var(--primary-hover)] disabled:opacity-60 transition"
+            className="touch-target w-full px-4 py-3 rounded-[10px] bg-primary text-white font-medium hover:bg-primary-hover disabled:opacity-60 transition"
           >
             {submitting ? 'Creating account...' : t.navRegister}
           </button>
         </form>
 
-        <p className="mt-4 text-sm text-[var(--muted)]">
+        <p className="mt-4 text-sm text-muted">
           Already registered?{' '}
-          <Link to="/login" className="text-[var(--primary)] underline font-medium">
+          <Link to="/login" className="text-primary underline font-medium">
             {t.navLogin}
           </Link>
         </p>

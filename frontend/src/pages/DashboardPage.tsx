@@ -250,21 +250,21 @@ export function DashboardPage() {
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
+    <div className="py-10 space-y-6">
       {/* 1. Top: Greeting, Role Badge, One-line Next Step */}
-      <section className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-2">
+      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-2">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-2xl font-bold">
             {lang === 'bn' ? `স্বাগতম, ${user.full_name}` : `Welcome, ${user.full_name}`}
           </h1>
-          <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[var(--primary)] text-[#FAF8F3]">
+          <span className="px-3 py-1 rounded-full text-xs font-semibold bg-primary text-white">
             {roleLabels[user.role]}
           </span>
-          <span className="px-2.5 py-1 rounded-full text-xs border border-[var(--border)] bg-[var(--bg)] text-[var(--muted)]">
+          <span className="px-2.5 py-1 rounded-full text-xs border border-border bg-bg text-muted">
             {user.status}
           </span>
         </div>
-        <p className="text-sm text-[var(--muted)]">{nextStepHint}</p>
+        <p className="text-sm text-muted">{nextStepHint}</p>
       </section>
 
       {/* 2. Four Tabs Only */}
@@ -293,10 +293,10 @@ export function DashboardPage() {
             type="button"
             aria-selected={tab === item.key}
             onClick={() => selectTab(item.key)}
-            className={`touch-target px-4 py-2.5 rounded-xl border text-sm font-medium transition ${
+            className={`touch-target px-4 py-2.5 rounded-2xl border text-sm font-medium transition ${
               tab === item.key
-                ? 'bg-[var(--primary)] text-[#FAF8F3] border-[var(--primary)]'
-                : 'bg-[var(--surface)] text-[var(--text)] border-[var(--border)] hover:border-[var(--accent)]'
+                ? 'bg-primary text-white border-primary'
+                : 'bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] text-text border-border hover:border-primary/40'
             }`}
           >
             {item.label}
@@ -309,7 +309,7 @@ export function DashboardPage() {
       {/* Tab 1: Cases */}
       {tab === 'cases' && (
         <section className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
             <input
               type="search"
               value={searchQuery}
@@ -317,12 +317,12 @@ export function DashboardPage() {
               placeholder={
                 lang === 'bn' ? 'কেস কোড, জেলা বা বাধা খুঁজুন...' : 'Search by code, district, barrier...'
               }
-              className="touch-target px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              className="touch-target px-3.5 py-2 rounded-2xl border border-border bg-bg text-sm"
             />
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="touch-target px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              className="touch-target px-3.5 py-2 rounded-2xl border border-border bg-bg text-sm"
             >
               <option value="">{lang === 'bn' ? 'সব অবস্থা' : 'All statuses'}</option>
               <option value="verified">{t.statusVerified}</option>
@@ -358,10 +358,10 @@ export function DashboardPage() {
                 setFormErr(null);
                 setFormOk(null);
               }}
-              className={`touch-target px-4 py-2 rounded-xl border text-sm font-medium ${
+              className={`touch-target px-4 py-2 rounded-2xl border text-sm font-medium ${
                 applyMode === 'apply'
-                  ? 'bg-[var(--primary)] text-[#FAF8F3] border-[var(--primary)]'
-                  : 'bg-[var(--surface)] border-[var(--border)]'
+                  ? 'bg-primary text-white border-primary'
+                  : 'bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] border-border'
               }`}
             >
               {lang === 'bn' ? 'শিশুর জন্য আবেদন' : 'Apply for a child'}
@@ -373,10 +373,10 @@ export function DashboardPage() {
                 setFormErr(null);
                 setFormOk(null);
               }}
-              className={`touch-target px-4 py-2 rounded-xl border text-sm font-medium ${
+              className={`touch-target px-4 py-2 rounded-2xl border text-sm font-medium ${
                 applyMode === 'report'
-                  ? 'bg-[var(--primary)] text-[#FAF8F3] border-[var(--primary)]'
-                  : 'bg-[var(--surface)] border-[var(--border)]'
+                  ? 'bg-primary text-white border-primary'
+                  : 'bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] border-border'
               }`}
             >
               {lang === 'bn' ? 'শিশু রিপোর্ট করুন' : 'Report a child'}
@@ -385,7 +385,7 @@ export function DashboardPage() {
 
           {formErr && <ErrorState message={formErr} />}
           {formOk && (
-            <div className="p-4 rounded-xl border border-[var(--primary)] bg-[#EEF1E4] text-[var(--primary)] text-sm">
+            <div className="p-4 rounded-2xl border border-primary bg-soft text-primary text-sm">
               {formOk}
             </div>
           )}
@@ -393,16 +393,16 @@ export function DashboardPage() {
           {applyMode === 'apply' ? (
             <form
               onSubmit={handleApplySubmit}
-              className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-5 max-w-2xl"
+              className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-5 max-w-2xl"
             >
               <div className="flex gap-2 text-xs font-medium">
                 {[1, 2, 3].map((n) => (
                   <span
                     key={n}
-                    className={`flex-1 text-center py-2 rounded-xl border ${
+                    className={`flex-1 text-center py-2 rounded-2xl border ${
                       step === n
-                        ? 'bg-[var(--primary)] text-[#FAF8F3] border-[var(--primary)]'
-                        : 'bg-[var(--bg)] text-[var(--muted)] border-[var(--border)]'
+                        ? 'bg-primary text-white border-primary'
+                        : 'bg-bg text-muted border-border'
                     }`}
                   >
                     {n === 1
@@ -428,7 +428,7 @@ export function DashboardPage() {
                     placeholder={lang === 'bn' ? 'শিশুর নাম *' : 'Child full name *'}
                     value={childName}
                     onChange={(e) => setChildName(e.target.value)}
-                    className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                    className="touch-target w-full px-3.5 py-2.5 rounded-2xl border border-border bg-bg text-sm"
                   />
                   <div className="grid grid-cols-2 gap-3">
                     <input
@@ -439,12 +439,12 @@ export function DashboardPage() {
                       placeholder="Age"
                       value={age}
                       onChange={(e) => setAge(e.target.value)}
-                      className="touch-target px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                      className="touch-target px-3.5 py-2.5 rounded-2xl border border-border bg-bg text-sm"
                     />
                     <select
                       value={gender}
                       onChange={(e) => setGender(e.target.value as 'boy' | 'girl' | 'other')}
-                      className="touch-target px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                      className="touch-target px-3.5 py-2.5 rounded-2xl border border-border bg-bg text-sm"
                     >
                       <option value="boy">Boy / ছেলে</option>
                       <option value="girl">Girl / মেয়ে</option>
@@ -455,7 +455,7 @@ export function DashboardPage() {
                     <select
                       value={district}
                       onChange={(e) => setDistrict(e.target.value)}
-                      className="touch-target px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                      className="touch-target px-3.5 py-2.5 rounded-2xl border border-border bg-bg text-sm"
                     >
                       {lookups?.districts.map((d) => (
                         <option key={d.code} value={d.code}>
@@ -469,7 +469,7 @@ export function DashboardPage() {
                       placeholder={lang === 'bn' ? 'এলাকা / উপজেলা *' : 'Upazila / Area *'}
                       value={upazila}
                       onChange={(e) => setUpazila(e.target.value)}
-                      className="touch-target px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                      className="touch-target px-3.5 py-2.5 rounded-2xl border border-border bg-bg text-sm"
                     />
                   </div>
                   <input
@@ -478,14 +478,14 @@ export function DashboardPage() {
                     placeholder={lang === 'bn' ? 'অভিভাবকের ফোন *' : 'Guardian phone *'}
                     value={guardianPhone}
                     onChange={(e) => setGuardianPhone(e.target.value)}
-                    className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                    className="touch-target w-full px-3.5 py-2.5 rounded-2xl border border-border bg-bg text-sm"
                   />
                   <label className="flex items-center gap-2 text-sm">
                     <input
                       type="checkbox"
                       checked={hasBirthCert}
                       onChange={(e) => setHasBirthCert(e.target.checked)}
-                      className="w-4 h-4 accent-[var(--primary)]"
+                      className="w-4 h-4 accent-primary"
                     />
                     <span>
                       {lang === 'bn' ? 'জন্ম নিবন্ধন সনদ আছে' : 'Has birth registration certificate'}
@@ -498,7 +498,7 @@ export function DashboardPage() {
                       placeholder={lang === 'bn' ? 'জন্ম নিবন্ধন নম্বর' : 'Birth registration number'}
                       value={birthRegNumber}
                       onChange={(e) => setBirthRegNumber(e.target.value)}
-                      className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                      className="touch-target w-full px-3.5 py-2.5 rounded-2xl border border-border bg-bg text-sm"
                     />
                   )}
                 </div>
@@ -512,12 +512,12 @@ export function DashboardPage() {
                     placeholder={lang === 'bn' ? 'শ্রেণি (যেমন Class 3)' : 'Target Class (e.g. Class 3)'}
                     value={targetClass}
                     onChange={(e) => setTargetClass(e.target.value)}
-                    className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                    className="touch-target w-full px-3.5 py-2.5 rounded-2xl border border-border bg-bg text-sm"
                   />
                   <select
                     value={primaryBarrier}
                     onChange={(e) => setPrimaryBarrier(e.target.value)}
-                    className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                    className="touch-target w-full px-3.5 py-2.5 rounded-2xl border border-border bg-bg text-sm"
                   >
                     {lookups?.barriers.map((b) => (
                       <option key={b.code} value={b.code}>
@@ -530,7 +530,7 @@ export function DashboardPage() {
                     placeholder={lang === 'bn' ? 'সংক্ষিপ্ত বিবরণ' : 'Short background story'}
                     value={story}
                     onChange={(e) => setStory(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-border bg-bg text-sm"
                   />
                 </div>
               )}
@@ -549,7 +549,7 @@ export function DashboardPage() {
                           { need_type: 'uniform', description: '', amount_required: '1000' },
                         ])
                       }
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--primary)] underline"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary underline"
                     >
                       <Plus className="w-3.5 h-3.5" /> Add
                     </button>
@@ -564,7 +564,7 @@ export function DashboardPage() {
                             prev.map((x, i) => (i === idx ? { ...x, need_type: v } : x))
                           );
                         }}
-                        className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                        className="touch-target px-3 py-2 rounded-2xl border border-border bg-bg text-sm"
                       >
                         {lookups?.need_types.map((nt) => (
                           <option key={nt.code} value={nt.code}>
@@ -583,7 +583,7 @@ export function DashboardPage() {
                             prev.map((x, i) => (i === idx ? { ...x, amount_required: v } : x))
                           );
                         }}
-                        className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                        className="touch-target px-3 py-2 rounded-2xl border border-border bg-bg text-sm"
                       />
                       <div className="flex gap-1">
                         <input
@@ -596,13 +596,13 @@ export function DashboardPage() {
                               prev.map((x, i) => (i === idx ? { ...x, description: v } : x))
                             );
                           }}
-                          className="touch-target flex-1 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                          className="touch-target flex-1 px-3 py-2 rounded-2xl border border-border bg-bg text-sm"
                         />
                         {needs.length > 1 && (
                           <button
                             type="button"
                             onClick={() => setNeeds((prev) => prev.filter((_, i) => i !== idx))}
-                            className="p-2 text-[#7D2E25]"
+                            className="p-2 text-[#8F2424]"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -610,7 +610,7 @@ export function DashboardPage() {
                       </div>
                     </div>
                   ))}
-                  <p className="text-xs text-[var(--muted)]">
+                  <p className="text-xs text-muted">
                     {districtLabel(district)} • {barrierLabel(primaryBarrier)} •{' '}
                     {needs.map((n) => `${needLabel(n.need_type)} ৳${n.amount_required}`).join(', ')}
                   </p>
@@ -622,7 +622,7 @@ export function DashboardPage() {
                   <button
                     type="button"
                     onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3)}
-                    className="touch-target px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                    className="touch-target px-4 py-2 rounded-2xl border border-border bg-bg text-sm"
                   >
                     {lang === 'bn' ? 'পেছনে' : 'Back'}
                   </button>
@@ -634,7 +634,7 @@ export function DashboardPage() {
                   <button
                     type="button"
                     onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3)}
-                    className="touch-target px-5 py-2 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-sm font-medium"
+                    className="touch-target px-5 py-2 rounded-2xl bg-primary text-white text-sm font-medium"
                   >
                     {lang === 'bn' ? 'পরবর্তী' : 'Next'}
                   </button>
@@ -642,7 +642,7 @@ export function DashboardPage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="touch-target inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-sm font-medium disabled:opacity-60"
+                    className="touch-target inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-primary text-white text-sm font-medium disabled:opacity-60"
                   >
                     <Check className="w-4 h-4" />
                     <span>{lang === 'bn' ? 'আবেদন জমা দিন' : 'Submit Application'}</span>
@@ -653,10 +653,10 @@ export function DashboardPage() {
           ) : (
             <form
               onSubmit={handleReportSubmit}
-              className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-4 max-w-2xl"
+              className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4 max-w-2xl"
             >
-              <div className="flex items-start gap-2.5 text-xs text-[var(--muted)]">
-                <ShieldAlert className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
+              <div className="flex items-start gap-2.5 text-xs text-muted">
+                <ShieldAlert className="w-4 h-4 text-accent shrink-0 mt-0.5" />
                 <span>
                   {lang === 'bn'
                     ? 'সতর্কতা: অভিভাবকের অনুমতি ছাড়া ছবি তুলবেন না। সঠিক অবস্থান শুধু যাচাইকৃত সংস্থা দেখতে পাবে।'
@@ -666,7 +666,7 @@ export function DashboardPage() {
               <select
                 value={repDistrict}
                 onChange={(e) => setRepDistrict(e.target.value)}
-                className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                className="touch-target w-full px-3.5 py-2.5 rounded-2xl border border-border bg-bg text-sm"
               >
                 {lookups?.districts.map((d) => (
                   <option key={d.code} value={d.code}>
@@ -681,7 +681,7 @@ export function DashboardPage() {
                 placeholder={lang === 'bn' ? 'সঠিক এলাকা / ল্যান্ডমার্ক *' : 'Exact area / landmark *'}
                 value={repArea}
                 onChange={(e) => setRepArea(e.target.value)}
-                className="touch-target w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                className="touch-target w-full px-3.5 py-2.5 rounded-2xl border border-border bg-bg text-sm"
               />
               <textarea
                 rows={3}
@@ -690,12 +690,12 @@ export function DashboardPage() {
                 placeholder={lang === 'bn' ? 'পরিস্থিতির বিবরণ *' : 'Situation description *'}
                 value={repDesc}
                 onChange={(e) => setRepDesc(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                className="w-full px-3.5 py-2.5 rounded-2xl border border-border bg-bg text-sm"
               />
               <button
                 type="submit"
                 disabled={submitting}
-                className="touch-target px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-sm font-medium disabled:opacity-60"
+                className="touch-target px-5 py-2.5 rounded-[10px] bg-primary text-white text-sm font-medium disabled:opacity-60"
               >
                 {lang === 'bn' ? 'রিপোর্ট জমা দিন' : 'Submit Report'}
               </button>
@@ -741,13 +741,13 @@ export function DashboardPage() {
 
           {/* Verification queue for Supporter & School */}
           {(user.role === 'supporter' || user.role === 'school') && (
-            <div className="p-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-3">
+            <div className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-3">
               <h2 className="text-lg font-bold">
                 {lang === 'bn' ? 'যাচাইয়ের অপেক্ষায় থাকা কেস' : 'Verification Queue'}
               </h2>
               {user.status !== 'verified' ? (
-                <p className="flex items-center gap-2 text-sm text-[var(--muted)]">
-                  <Lock className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                <p className="flex items-center gap-2 text-sm text-muted">
+                  <Lock className="w-4 h-4 text-accent shrink-0" />
                   <span>
                     {lang === 'bn'
                       ? 'লক করা: কেস যাচাই করতে আপনার অ্যাকাউন্টটি অ্যাডমিন দ্বারা যাচাইকৃত হতে হবে।'
@@ -755,7 +755,7 @@ export function DashboardPage() {
                   </span>
                 </p>
               ) : queue.length === 0 ? (
-                <p className="text-sm text-[var(--muted)]">
+                <p className="text-sm text-muted">
                   {lang === 'bn' ? 'যাচাইয়ের জন্য কোনো কেস নেই।' : 'No cases waiting for verification.'}
                 </p>
               ) : (
@@ -765,29 +765,29 @@ export function DashboardPage() {
                     value={verifyNote}
                     onChange={(e) => setVerifyNote(e.target.value)}
                     placeholder="Verification note"
-                    className="touch-target w-full sm:w-80 px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-xs"
+                    className="touch-target w-full sm:w-80 px-3 py-1.5 rounded-2xl border border-border bg-bg text-xs"
                   />
                   {queue.map((c) => (
                     <div
                       key={c.id}
-                      className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="p-4 rounded-2xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="text-sm">
-                        <strong className="font-mono text-[var(--primary)]">{c.case_code}</strong> •{' '}
+                        <strong className="font-mono text-primary">{c.case_code}</strong> •{' '}
                         {t.ageLabel}: {c.age} • {c.target_class} • {districtLabel(c.district)}
                       </div>
                       <div className="flex gap-2">
                         <button
                           type="button"
                           onClick={() => void handleVerifyCase(c.case_code, 'verify')}
-                          className="touch-target px-4 py-1.5 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-xs font-medium"
+                          className="touch-target px-4 py-1.5 rounded-2xl bg-primary text-white text-xs font-medium"
                         >
                           {lang === 'bn' ? 'যাচাই করুন' : 'Verify'}
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleVerifyCase(c.case_code, 'reject')}
-                          className="touch-target px-4 py-1.5 rounded-xl border border-[#D7A69F] text-[#7D2E25] text-xs font-medium"
+                          className="touch-target px-4 py-1.5 rounded-2xl border border-[#F5C2C2] text-[#8F2424] text-xs font-medium"
                         >
                           {lang === 'bn' ? 'বাতিল' : 'Reject'}
                         </button>
@@ -815,10 +815,10 @@ export function DashboardPage() {
               {notifications.map((n) => (
                 <li
                   key={n.id}
-                  className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm ${
+                  className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm ${
                     n.is_read
-                      ? 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)]'
-                      : 'border-[var(--accent)] bg-[var(--surface)] text-[var(--text)]'
+                      ? 'border-border bg-bg text-muted'
+                      : 'border-primary/40 bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] text-text'
                   }`}
                 >
                   <div>
@@ -829,7 +829,7 @@ export function DashboardPage() {
                     <button
                       type="button"
                       onClick={() => void markNotifRead(n.id)}
-                      className="touch-target px-3 py-1.5 rounded-xl border border-[var(--primary)] text-[var(--primary)] text-xs font-medium shrink-0"
+                      className="touch-target px-3 py-1.5 rounded-2xl border border-primary text-primary text-xs font-medium shrink-0"
                     >
                       {lang === 'bn' ? 'পঠিত' : 'Mark read'}
                     </button>

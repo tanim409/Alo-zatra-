@@ -80,14 +80,14 @@ export function CaseDetailPage() {
 
   if (loading) {
     return (
-      <div className="max-w-5xl mx-auto px-4 py-10">
+      <div className="py-10">
         <LoadingState />
       </div>
     );
   }
   if (error || !item) {
     return (
-      <div className="max-w-5xl mx-auto px-4 py-10">
+      <div className="py-10">
         <ErrorState message={error ?? 'Case not found'} onRetry={loadAll} />
       </div>
     );
@@ -97,17 +97,17 @@ export function CaseDetailPage() {
     item.primary_barrier === 'child_working' || item.barriers.includes('child_working');
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-10 space-y-8">
+    <div className="py-10 space-y-8">
       {/* Header */}
-      <div className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3 mb-2">
-            <h1 className="text-2xl font-bold font-mono text-[var(--primary)]">
+            <h1 className="text-2xl font-bold font-mono text-primary">
               {item.case_code}
             </h1>
             <StatusBadge status={item.status} />
           </div>
-          <p className="text-sm text-[var(--muted)]">
+          <p className="text-sm text-muted">
             {t.ageLabel}: {item.age} {t.years} • {item.target_class} •{' '}
             {districtLabel(item.district)}
             {item.upazila ? ` (${item.upazila})` : ''} • {barrierLabel(item.primary_barrier)}
@@ -117,7 +117,7 @@ export function CaseDetailPage() {
         <div className="flex flex-wrap gap-2">
           <Link
             to="/cases"
-            className="touch-target px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm font-medium inline-flex items-center"
+            className="touch-target px-4 py-2 rounded-2xl border border-border bg-bg text-sm font-medium inline-flex items-center"
           >
             Back to Cases
           </Link>
@@ -127,7 +127,7 @@ export function CaseDetailPage() {
       {/* Status Stepper */}
       <section
         aria-label="Case progress"
-        className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] overflow-x-auto"
+        className="p-4 rounded-2xl border border-border bg-bg overflow-x-auto"
       >
         <ol className="flex items-center justify-between gap-2 min-w-[520px] text-xs font-medium">
           {(
@@ -146,12 +146,12 @@ export function CaseDetailPage() {
             return (
               <li
                 key={st.key}
-                className={`flex-1 text-center py-2 px-2 rounded-xl border ${
+                className={`flex-1 text-center py-2 px-2 rounded-2xl border ${
                   item.status === st.key
-                    ? 'bg-[var(--primary)] text-[#FAF8F3] border-[var(--primary)]'
+                    ? 'bg-primary text-white border-primary'
                     : isDone
-                    ? 'bg-[var(--surface)] text-[var(--primary)] border-[var(--accent)]'
-                    : 'bg-[var(--bg)] text-[var(--muted)] border-[var(--border)]'
+                    ? 'bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] text-primary border-primary/40'
+                    : 'bg-bg text-muted border-border'
                 }`}
               >
                 {st.label}
@@ -162,7 +162,7 @@ export function CaseDetailPage() {
       </section>
 
       {actionMsg && (
-        <div className="p-4 rounded-xl border border-[var(--primary)] bg-[#EEF1E4] text-[var(--primary)] text-sm flex items-center gap-2">
+        <div className="p-4 rounded-2xl border border-primary bg-soft text-primary text-sm flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{actionMsg}</span>
         </div>
@@ -172,9 +172,9 @@ export function CaseDetailPage() {
       {/* F7: Privacy-tiered Identity Panel */}
       {item.visibility_level === 'approved_identity' ||
       item.visibility_level === 'linked_school' ? (
-        <section className="p-6 rounded-xl border border-[var(--accent)] bg-[var(--bg)] space-y-3">
-          <div className="flex items-center gap-2 text-[var(--primary)] font-bold">
-            <ShieldCheck className="w-5 h-5 text-[var(--accent)]" />
+        <section className="p-6 rounded-2xl border border-primary/40 bg-bg space-y-3">
+          <div className="flex items-center gap-2 text-primary font-bold">
+            <ShieldCheck className="w-5 h-5 text-accent" />
             <span>
               Protected Identity Panel ({item.visibility_level === 'linked_school' ? 'Linked School View' : 'Approved View — Audit Logged'})
             </span>
@@ -212,13 +212,13 @@ export function CaseDetailPage() {
             <img
               src={item.photo_url}
               alt="Child case photo"
-              className="w-32 h-32 object-cover rounded-xl border border-[var(--border)]"
+              className="w-32 h-32 object-cover rounded-2xl border border-border"
             />
           )}
         </section>
       ) : (
-        <section className="p-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] flex items-center gap-3 text-sm text-[var(--muted)]">
-          <Lock className="w-5 h-5 text-[var(--accent)] shrink-0" />
+        <section className="p-4 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex items-center gap-3 text-sm text-muted">
+          <Lock className="w-5 h-5 text-accent shrink-0" />
           <span>
             Child name, photo, address, and guardian phone are hidden. Only admin-approved responsible supporters and the linked school can view identity fields.
           </span>
@@ -227,9 +227,9 @@ export function CaseDetailPage() {
 
       {/* Story */}
       {item.story && (
-        <section className="p-5 rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+        <section className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
           <h2 className="font-bold mb-2">Case Summary</h2>
-          <p className="text-sm text-[var(--muted)] leading-relaxed">{item.story}</p>
+          <p className="text-sm text-muted leading-relaxed">{item.story}</p>
         </section>
       )}
 
@@ -237,8 +237,8 @@ export function CaseDetailPage() {
       {user?.role === 'supporter' &&
         user.status !== 'verified' &&
         item.status === 'verified' && (
-          <p className="p-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] flex items-center gap-2 text-sm text-[var(--muted)]">
-            <Lock className="w-4 h-4 text-[var(--accent)] shrink-0" />
+          <p className="p-4 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex items-center gap-2 text-sm text-muted">
+            <Lock className="w-4 h-4 text-accent shrink-0" />
             <span>
               {lang === 'bn'
                 ? 'লক করা: দায়িত্ব গ্রহণ করতে আপনার অ্যাকাউন্টটি অ্যাডমিন দ্বারা যাচাইকৃত হতে হবে।'
@@ -251,9 +251,9 @@ export function CaseDetailPage() {
         user.status === 'verified' &&
         item.status === 'verified' &&
         item.responsibility_status !== 'approved' && (
-          <section className="p-5 rounded-xl border border-[var(--accent)] bg-[var(--surface)] space-y-3">
+          <section className="p-5 rounded-2xl border border-primary/40 bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-3">
             <h2 className="font-bold">Take Full Responsibility</h2>
-            <p className="text-sm text-[var(--muted)]">
+            <p className="text-sm text-muted">
               Request admin approval to become the responsible supporter for {item.case_code}.
             </p>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -262,7 +262,7 @@ export function CaseDetailPage() {
                 placeholder="Note for admin (optional)"
                 value={respNote}
                 onChange={(e) => setRespNote(e.target.value)}
-                className="touch-target flex-1 px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+                className="touch-target flex-1 px-3.5 py-2 rounded-2xl border border-border bg-bg text-sm"
               />
               <button
                 type="button"
@@ -274,7 +274,7 @@ export function CaseDetailPage() {
                     });
                   }, 'Responsibility request submitted for admin approval.')
                 }
-                className="touch-target px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-sm font-medium"
+                className="touch-target px-5 py-2.5 rounded-2xl bg-primary text-white text-sm font-medium"
               >
                 Request Responsibility
               </button>
@@ -284,7 +284,7 @@ export function CaseDetailPage() {
 
       {(user?.role === 'school' || user?.role === 'admin') &&
         ['accepted', 'admitted', 'fees_paid'].includes(item.status) && (
-          <section className="p-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-3">
+          <section className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-3">
             <h2 className="font-bold">School Confirmation</h2>
             <div className="flex flex-wrap gap-2">
               {item.status === 'accepted' && (
@@ -298,7 +298,7 @@ export function CaseDetailPage() {
                       });
                     }, 'Admission confirmed.')
                   }
-                  className="touch-target px-4 py-2 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-sm font-medium"
+                  className="touch-target px-4 py-2 rounded-2xl bg-primary text-white text-sm font-medium"
                 >
                   Confirm Admission
                 </button>
@@ -314,7 +314,7 @@ export function CaseDetailPage() {
                       });
                     }, 'Fee receipt confirmed.')
                   }
-                  className="touch-target px-4 py-2 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-sm font-medium"
+                  className="touch-target px-4 py-2 rounded-2xl bg-primary text-white text-sm font-medium"
                 >
                   Confirm Fee Receipt
                 </button>
@@ -330,7 +330,7 @@ export function CaseDetailPage() {
                       });
                     }, 'Case marked completed.')
                   }
-                  className="touch-target px-4 py-2 rounded-xl border border-[var(--primary)] text-[var(--primary)] text-sm font-medium"
+                  className="touch-target px-4 py-2 rounded-2xl border border-primary text-primary text-sm font-medium"
                 >
                   Mark Completed
                 </button>
@@ -340,10 +340,10 @@ export function CaseDetailPage() {
         )}
 
       {/* F12: Item-wise Support */}
-      <section className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-4">
+      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
         <h2 className="text-lg font-bold">Item-wise Needs & Pledges</h2>
         {item.needs.length === 0 ? (
-          <p className="text-sm text-[var(--muted)]">No item-wise needs listed.</p>
+          <p className="text-sm text-muted">No item-wise needs listed.</p>
         ) : (
           <div className="space-y-4">
             {item.needs.map((n) => {
@@ -354,7 +354,7 @@ export function CaseDetailPage() {
               return (
                 <div
                   key={n.id}
-                  className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] space-y-2"
+                  className="p-4 rounded-2xl border border-border bg-bg space-y-2"
                 >
                   <div className="flex items-center justify-between text-sm font-medium">
                     <span>
@@ -364,9 +364,9 @@ export function CaseDetailPage() {
                       ৳{pledgedAmt.toLocaleString()} / ৳{reqAmt.toLocaleString()} ({pct}%)
                     </span>
                   </div>
-                  <div className="w-full h-2.5 rounded-full bg-[var(--surface)] overflow-hidden border border-[var(--border)]">
+                  <div className="w-full h-2.5 rounded-full bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] overflow-hidden border border-border">
                     <div
-                      className="h-full bg-[var(--primary)] transition-all"
+                      className="h-full bg-primary transition-all"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -381,7 +381,7 @@ export function CaseDetailPage() {
                         onChange={(e) =>
                           setPledgeAmounts((prev) => ({ ...prev, [n.id]: e.target.value }))
                         }
-                        className="touch-target w-36 px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-sm"
+                        className="touch-target w-36 px-3 py-1.5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] text-sm"
                       />
                       <button
                         type="button"
@@ -394,7 +394,7 @@ export function CaseDetailPage() {
                             });
                           }, 'Item pledge recorded.')
                         }
-                        className="touch-target px-4 py-1.5 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-xs font-medium"
+                        className="touch-target px-4 py-1.5 rounded-2xl bg-primary text-white text-xs font-medium"
                       >
                         Pledge Item Support
                       </button>
@@ -409,26 +409,26 @@ export function CaseDetailPage() {
 
       {/* F9: Food Support for child_working */}
       {isChildWorking && (
-        <section className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-4">
+        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
           <div>
             <h2 className="text-lg font-bold">Monthly Food Support (Lost Income Offset)</h2>
-            <p className="text-xs text-[var(--muted)]">
+            <p className="text-xs text-muted">
               Record pledges only (no real money). Support is never stopped automatically if attendance drops.
             </p>
           </div>
 
           {foodPledges.length === 0 ? (
-            <p className="text-sm text-[var(--muted)]">No food support pledges yet.</p>
+            <p className="text-sm text-muted">No food support pledges yet.</p>
           ) : (
             <div className="space-y-3">
               {foodPledges.map((fp) => (
                 <div
                   key={fp.id}
-                  className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] space-y-2"
+                  className="p-4 rounded-2xl border border-border bg-bg space-y-2"
                 >
                   <div className="flex items-center justify-between text-sm font-semibold">
                     <span>{fp.items_description}</span>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-[#EEF1E4] text-[var(--primary)]">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-soft text-primary">
                       {fp.status} ({fp.months_count} months)
                     </span>
                   </div>
@@ -436,7 +436,7 @@ export function CaseDetailPage() {
                     {fp.deliveries.map((d) => (
                       <div
                         key={d.id}
-                        className="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] flex items-center justify-between text-xs"
+                        className="p-2.5 rounded-lg border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex items-center justify-between text-xs"
                       >
                         <span>
                           M{d.month_number} ({d.month_label}): <strong>{d.status}</strong>
@@ -454,7 +454,7 @@ export function CaseDetailPage() {
                                 });
                               }, 'Delivery status updated.')
                             }
-                            className="underline text-[var(--primary)] font-medium"
+                            className="underline text-primary font-medium"
                           >
                             Toggle
                           </button>
@@ -469,7 +469,7 @@ export function CaseDetailPage() {
 
           {((user?.role === 'supporter' && user.status === 'verified') ||
             user?.role === 'admin') && (
-            <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] space-y-3">
+            <div className="p-4 rounded-2xl border border-border bg-bg space-y-3">
               <h3 className="text-sm font-bold">Pledge Monthly Food Support</h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <input
@@ -477,7 +477,7 @@ export function CaseDetailPage() {
                   value={foodItems}
                   onChange={(e) => setFoodItems(e.target.value)}
                   placeholder="Monthly items"
-                  className="touch-target sm:col-span-2 px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+                  className="touch-target sm:col-span-2 px-3 py-2 rounded-2xl border border-border text-sm"
                 />
                 <input
                   type="number"
@@ -486,7 +486,7 @@ export function CaseDetailPage() {
                   value={foodMonths}
                   onChange={(e) => setFoodMonths(e.target.value)}
                   placeholder="Months"
-                  className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+                  className="touch-target px-3 py-2 rounded-2xl border border-border text-sm"
                 />
               </div>
               <button
@@ -502,7 +502,7 @@ export function CaseDetailPage() {
                     });
                   }, 'Food support pledge recorded.')
                 }
-                className="touch-target px-4 py-2 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-xs font-medium"
+                className="touch-target px-4 py-2 rounded-2xl bg-primary text-white text-xs font-medium"
               >
                 Record Food Pledge
               </button>
@@ -513,17 +513,17 @@ export function CaseDetailPage() {
 
       {/* F8: Barrier-based Action Plan */}
       {item.action_tasks && item.action_tasks.length > 0 && (
-        <section className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-3">
+        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-3">
           <h2 className="text-lg font-bold">Barrier Action Plan</h2>
           <ul className="space-y-2">
             {item.action_tasks.map((task) => (
               <li
                 key={task.id}
-                className="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
+                className="p-3.5 rounded-2xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
               >
                 <div>
                   <p className="font-medium">{task.title}</p>
-                  <p className="text-xs text-[var(--muted)]">
+                  <p className="text-xs text-muted">
                     Barrier: {barrierLabel(task.barrier_code)} • Status: {task.status}
                     {task.note ? ` • ${task.note}` : ''}
                   </p>
@@ -544,8 +544,8 @@ export function CaseDetailPage() {
                         }
                         className={`px-2.5 py-1 rounded-lg text-xs border ${
                           task.status === st
-                            ? 'bg-[var(--primary)] text-[#FAF8F3] border-[var(--primary)]'
-                            : 'bg-[var(--surface)] border-[var(--border)]'
+                            ? 'bg-primary text-white border-primary'
+                            : 'bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] border-border'
                         }`}
                       >
                         {st}
@@ -560,28 +560,28 @@ export function CaseDetailPage() {
       )}
 
       {/* F11: Attendance Follow-up (Chart + Text Table + Entry Form) */}
-      <section className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-4">
+      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
         <h2 className="text-lg font-bold">Monthly Attendance Follow-up</h2>
         {attendance.length === 0 ? (
-          <p className="text-sm text-[var(--muted)]">No monthly attendance records yet.</p>
+          <p className="text-sm text-muted">No monthly attendance records yet.</p>
         ) : (
           <>
             {/* Simple accessible bar chart */}
-            <div className="flex items-end gap-4 h-36 p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] overflow-x-auto">
+            <div className="flex items-end gap-4 h-36 p-4 rounded-2xl border border-border bg-bg overflow-x-auto">
               {attendance.map((rec) => {
                 const pct = Number(rec.percentage);
                 return (
                   <div key={rec.id} className="flex flex-col items-center gap-1 min-w-[56px]">
                     <span className="text-xs font-semibold">{pct}%</span>
-                    <div className="w-8 h-20 bg-[var(--surface)] rounded-md flex items-end overflow-hidden border border-[var(--border)]">
+                    <div className="w-8 h-20 bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] rounded-md flex items-end overflow-hidden border border-border">
                       <div
                         className={`w-full ${
-                          rec.alert_triggered ? 'bg-[#B8943F]' : 'bg-[var(--primary)]'
+                          rec.alert_triggered ? 'bg-accent' : 'bg-primary'
                         }`}
                         style={{ height: `${Math.min(100, pct)}%` }}
                       />
                     </div>
-                    <span className="text-[11px] text-[var(--muted)]">{rec.month}</span>
+                    <span className="text-[11px] text-muted">{rec.month}</span>
                   </div>
                 );
               })}
@@ -591,7 +591,7 @@ export function CaseDetailPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[var(--border)] text-[var(--muted)]">
+                  <tr className="border-b border-border text-muted">
                     <th className="py-2 pr-4">Month</th>
                     <th className="py-2 pr-4">Days Open</th>
                     <th className="py-2 pr-4">Days Present</th>
@@ -601,14 +601,14 @@ export function CaseDetailPage() {
                 </thead>
                 <tbody>
                   {attendance.map((rec) => (
-                    <tr key={rec.id} className="border-b border-[var(--border)]">
+                    <tr key={rec.id} className="border-b border-border">
                       <td className="py-2 pr-4 font-mono">{rec.month}</td>
                       <td className="py-2 pr-4">{rec.days_open}</td>
                       <td className="py-2 pr-4">{rec.days_present}</td>
                       <td className="py-2 pr-4 font-semibold">{rec.percentage}%</td>
                       <td className="py-2">
                         {rec.alert_triggered ? (
-                          <span className="inline-flex items-center gap-1 text-xs text-[#7D2E25] font-medium">
+                          <span className="inline-flex items-center gap-1 text-xs text-[#8F2424] font-medium">
                             <AlertTriangle className="w-3.5 h-3.5" /> Below 75%
                           </span>
                         ) : (
@@ -624,7 +624,7 @@ export function CaseDetailPage() {
         )}
 
         {(user?.role === 'school' || user?.role === 'admin') && (
-          <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] space-y-3">
+          <div className="p-4 rounded-2xl border border-border bg-bg space-y-3">
             <h3 className="text-sm font-bold">Enter Monthly Attendance</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <input
@@ -632,7 +632,7 @@ export function CaseDetailPage() {
                 value={attMonth}
                 onChange={(e) => setAttMonth(e.target.value)}
                 placeholder="YYYY-MM"
-                className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+                className="touch-target px-3 py-2 rounded-2xl border border-border text-sm"
               />
               <input
                 type="number"
@@ -641,7 +641,7 @@ export function CaseDetailPage() {
                 value={attOpen}
                 onChange={(e) => setAttOpen(e.target.value)}
                 placeholder="Days open"
-                className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+                className="touch-target px-3 py-2 rounded-2xl border border-border text-sm"
               />
               <input
                 type="number"
@@ -650,7 +650,7 @@ export function CaseDetailPage() {
                 value={attPresent}
                 onChange={(e) => setAttPresent(e.target.value)}
                 placeholder="Days present"
-                className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+                className="touch-target px-3 py-2 rounded-2xl border border-border text-sm"
               />
             </div>
             <button
@@ -667,7 +667,7 @@ export function CaseDetailPage() {
                   });
                 }, 'Attendance recorded.')
               }
-              className="touch-target px-4 py-2 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-xs font-medium"
+              className="touch-target px-4 py-2 rounded-2xl bg-primary text-white text-xs font-medium"
             >
               Save Attendance
             </button>
@@ -677,19 +677,19 @@ export function CaseDetailPage() {
 
       {/* F6: Status Timeline */}
       {item.status_events && item.status_events.length > 0 && (
-        <section className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-3">
+        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-3">
           <h2 className="text-lg font-bold">Status Timeline</h2>
-          <ol className="space-y-2 border-l-2 border-[var(--accent)] pl-4">
+          <ol className="space-y-2 border-l-2 border-primary/40 pl-4">
             {item.status_events.map((ev) => (
               <li key={ev.id} className="text-sm">
                 <p className="font-semibold">
                   {ev.from_status ? `${ev.from_status} → ` : ''}
                   {ev.to_status}{' '}
-                  <span className="text-xs font-normal text-[var(--muted)]">
+                  <span className="text-xs font-normal text-muted">
                     ({ev.actor_role} • {new Date(ev.created_at).toLocaleDateString()})
                   </span>
                 </p>
-                {ev.note && <p className="text-xs text-[var(--muted)]">{ev.note}</p>}
+                {ev.note && <p className="text-xs text-muted">{ev.note}</p>}
               </li>
             ))}
           </ol>
@@ -698,20 +698,20 @@ export function CaseDetailPage() {
 
       {/* F10: Education Passport Transfer */}
       {user && (
-        <section className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-4">
+        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
           <h2 className="text-lg font-bold">Education Passport (Transfers)</h2>
           {transfers.length > 0 && (
             <ul className="space-y-2 text-sm">
               {transfers.map((tr) => (
                 <li
                   key={tr.id}
-                  className="p-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  className="p-3 rounded-2xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                 >
                   <div>
                     <p className="font-medium">
                       {districtLabel(tr.from_district)} → {districtLabel(tr.to_district)} ({tr.status})
                     </p>
-                    <p className="text-xs text-[var(--muted)]">{tr.reason}</p>
+                    <p className="text-xs text-muted">{tr.reason}</p>
                   </div>
                   {user.role === 'admin' && tr.status === 'pending' && (
                     <div className="flex gap-2">
@@ -725,7 +725,7 @@ export function CaseDetailPage() {
                             });
                           }, 'Transfer approved.')
                         }
-                        className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[#FAF8F3] text-xs"
+                        className="px-3 py-1.5 rounded-lg bg-primary text-white text-xs"
                       >
                         Approve
                       </button>
@@ -739,7 +739,7 @@ export function CaseDetailPage() {
                             });
                           }, 'Transfer rejected.')
                         }
-                        className="px-3 py-1.5 rounded-lg border border-[#D7A69F] text-[#7D2E25] text-xs"
+                        className="px-3 py-1.5 rounded-lg border border-[#F5C2C2] text-[#8F2424] text-xs"
                       >
                         Reject
                       </button>
@@ -750,13 +750,13 @@ export function CaseDetailPage() {
             </ul>
           )}
 
-          <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] space-y-3">
+          <div className="p-4 rounded-2xl border border-border bg-bg space-y-3">
             <h3 className="text-sm font-bold">Request Transfer</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <select
                 value={transferDistrict}
                 onChange={(e) => setTransferDistrict(e.target.value)}
-                className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+                className="touch-target px-3 py-2 rounded-2xl border border-border text-sm"
               >
                 {lookups?.districts.map((d) => (
                   <option key={d.code} value={d.code}>
@@ -769,7 +769,7 @@ export function CaseDetailPage() {
                 value={transferReason}
                 onChange={(e) => setTransferReason(e.target.value)}
                 placeholder="Reason for transfer"
-                className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+                className="touch-target px-3 py-2 rounded-2xl border border-border text-sm"
               />
             </div>
             <button
@@ -786,7 +786,7 @@ export function CaseDetailPage() {
                   setTransferReason('');
                 }, 'Transfer requested.')
               }
-              className="touch-target px-4 py-2 rounded-xl border border-[var(--primary)] text-[var(--primary)] text-xs font-medium"
+              className="touch-target px-4 py-2 rounded-2xl border border-primary text-primary text-xs font-medium"
             >
               Submit Transfer Request
             </button>

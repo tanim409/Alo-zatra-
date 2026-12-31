@@ -1,3 +1,12 @@
+import {
+  Award,
+  CheckCircle2,
+  Clock,
+  GraduationCap,
+  HeartHandshake,
+  Receipt,
+  XCircle,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { CaseStatus } from '../types';
 
@@ -15,22 +24,34 @@ export function StatusBadge({ status }: { status: CaseStatus }) {
     withdrawn: t.statusWithdrawn,
   };
 
+  const iconMap: Record<CaseStatus, React.ReactNode> = {
+    submitted: <Clock className="w-3.5 h-3.5 shrink-0" />,
+    verified: <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />,
+    accepted: <HeartHandshake className="w-3.5 h-3.5 shrink-0" />,
+    admitted: <GraduationCap className="w-3.5 h-3.5 shrink-0" />,
+    fees_paid: <Receipt className="w-3.5 h-3.5 shrink-0" />,
+    completed: <Award className="w-3.5 h-3.5 shrink-0" />,
+    rejected: <XCircle className="w-3.5 h-3.5 shrink-0" />,
+    withdrawn: <XCircle className="w-3.5 h-3.5 shrink-0" />,
+  };
+
   const styleMap: Record<CaseStatus, string> = {
-    submitted: 'bg-[#F2EDE2] text-[#5F5B50] border-[#D7CEBC]',
-    verified: 'bg-[#FAF3DF] text-[#7A5E1B] border-[#B8943F]',
-    accepted: 'bg-[#EEF1E4] text-[#4A5328] border-[#8D9963]',
-    admitted: 'bg-[#4A5328] text-[#FAF8F3] border-[#4A5328]',
-    fees_paid: 'bg-[#4A5328] text-[#FAF8F3] border-[#4A5328]',
-    completed: 'bg-[#2D3512] text-[#FAF8F3] border-[#2D3512]',
-    rejected: 'bg-[#F7ECEA] text-[#7D2E25] border-[#D7A69F]',
-    withdrawn: 'bg-[#EFECE6] text-[#5F5B50] border-[#D4CFC4]',
+    submitted: 'bg-[#F1F3F2] text-muted border-border',
+    verified: 'bg-[#FFF3EC] text-[#9A4212] border-[#F6D3BE]',
+    accepted: 'bg-soft text-primary border-[#C4E1D7]',
+    admitted: 'bg-soft text-primary border-[#A5D3C4]',
+    fees_paid: 'bg-soft text-primary border-[#A5D3C4]',
+    completed: 'bg-[#DCF2EA] text-[#0B4A3C] border-[#9AD1BE]',
+    rejected: 'bg-[#FDECEC] text-[#8F2424] border-[#F5C2C2]',
+    withdrawn: 'bg-[#F1F3F2] text-muted border-border',
   };
 
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${styleMap[status]}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${styleMap[status]}`}
     >
-      {labelMap[status] ?? status}
+      {iconMap[status]}
+      <span>{labelMap[status] ?? status}</span>
     </span>
   );
 }

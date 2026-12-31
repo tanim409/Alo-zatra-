@@ -40,15 +40,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]">
+    <div className="min-h-screen flex flex-col bg-bg text-text">
       {/* Sticky Header */}
-      <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-xs">
-        <div className="max-w-6xl mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur-xs">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <Link
             to="/"
-            className="touch-target inline-flex items-center gap-2 font-bold text-lg text-[var(--primary)]"
+            className="touch-target inline-flex items-center gap-2 font-bold text-lg text-primary"
           >
-            <ShieldCheck className="w-6 h-6 text-[var(--accent)]" />
+            <ShieldCheck className="w-6 h-6 text-accent" />
             <span>{t.brand}</span>
           </Link>
 
@@ -56,20 +56,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <nav className="hidden md:flex items-center gap-1" aria-label="Main navigation">
             <Link
               to="/cases"
-              className="touch-target px-3 py-2 rounded-xl text-sm font-medium hover:bg-[var(--surface)] transition inline-flex items-center"
+              className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft hover:text-primary transition inline-flex items-center"
             >
               {t.navCases}
             </Link>
             <a
               href="/#how-it-works"
-              className="touch-target px-3 py-2 rounded-xl text-sm font-medium hover:bg-[var(--surface)] transition inline-flex items-center"
+              className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft hover:text-primary transition inline-flex items-center"
             >
               {t.navHowItWorks}
             </a>
             {user && (
               <Link
                 to={user.role === 'admin' ? '/admin' : '/dashboard'}
-                className="touch-target px-3 py-2 rounded-xl text-sm font-medium hover:bg-[var(--surface)] transition inline-flex items-center"
+                className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft hover:text-primary transition inline-flex items-center"
               >
                 {user.role === 'admin' ? 'Admin' : t.navDashboard}
               </Link>
@@ -83,10 +83,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
               onClick={toggleHighContrast}
               aria-pressed={highContrast}
               title={t.highContrast}
-              className={`touch-target px-2.5 py-2 rounded-xl border text-xs font-medium inline-flex items-center gap-1 transition ${
+              className={`touch-target px-2.5 py-2 rounded-[10px] border text-xs font-medium inline-flex items-center gap-1 transition ${
                 highContrast
-                  ? 'bg-[var(--primary)] text-[#FAF8F3] border-[var(--primary)]'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)]'
+                  ? 'bg-primary text-white border-primary'
+                  : 'border-border bg-card text-text hover:bg-soft'
               }`}
             >
               <Contrast className="w-4 h-4" />
@@ -98,10 +98,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
               onClick={toggleLargeText}
               aria-pressed={largeText}
               title={t.largeText}
-              className={`touch-target px-2.5 py-2 rounded-xl border text-xs font-medium inline-flex items-center gap-1 transition ${
+              className={`touch-target px-2.5 py-2 rounded-[10px] border text-xs font-medium inline-flex items-center gap-1 transition ${
                 largeText
-                  ? 'bg-[var(--primary)] text-[#FAF8F3] border-[var(--primary)]'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--text)]'
+                  ? 'bg-primary text-white border-primary'
+                  : 'border-border bg-card text-text hover:bg-soft'
               }`}
             >
               <Type className="w-4 h-4" />
@@ -111,7 +111,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={toggleLang}
-              className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-semibold hover:border-[var(--accent)] transition"
+              className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-xs font-semibold hover:bg-soft hover:text-primary transition"
             >
               {lang === 'bn' ? 'EN' : 'বাং'}
             </button>
@@ -122,38 +122,38 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => setNotifOpen((v) => !v)}
                   aria-label="Notifications"
-                  className="touch-target relative px-2.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] inline-flex items-center justify-center"
+                  className="touch-target relative px-2.5 py-2 rounded-[10px] border border-border bg-card hover:bg-soft inline-flex items-center justify-center"
                 >
-                  <Bell className="w-4 h-4 text-[var(--primary)]" />
+                  <Bell className="w-4 h-4 text-primary" />
                   {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[var(--primary)] text-[#FAF8F3] text-[11px] font-bold flex items-center justify-center">
+                    <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-primary text-white text-[11px] font-bold flex items-center justify-center">
                       {unreadCount}
                     </span>
                   )}
                 </button>
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-80 max-h-96 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--bg)] shadow-md p-3 z-50">
+                  <div className="absolute right-0 mt-2 w-80 max-h-96 overflow-y-auto rounded-2xl border border-border bg-card shadow-md p-3 z-50">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-sm font-semibold">Notifications</span>
                       <button
                         type="button"
                         onClick={() => setNotifOpen(false)}
-                        className="text-xs text-[var(--muted)]"
+                        className="text-xs text-muted"
                       >
                         Close
                       </button>
                     </div>
                     {notifications.length === 0 ? (
-                      <p className="text-xs text-[var(--muted)] py-3">No notifications yet.</p>
+                      <p className="text-xs text-muted py-3">No notifications yet.</p>
                     ) : (
                       <ul className="space-y-2">
                         {notifications.map((n) => (
                           <li
                             key={n.id}
-                            className={`p-2.5 rounded-lg border text-xs ${
+                            className={`p-2.5 rounded-xl border text-xs ${
                               n.is_read
-                                ? 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)]'
-                                : 'border-[var(--accent)] bg-[var(--surface)] text-[var(--text)]'
+                                ? 'border-border bg-bg text-muted'
+                                : 'border-primary/30 bg-soft text-text'
                             }`}
                           >
                             <p className="font-semibold mb-0.5">{n.title}</p>
@@ -162,7 +162,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                               <button
                                 type="button"
                                 onClick={() => void markRead(n.id)}
-                                className="text-[var(--primary)] underline font-medium"
+                                className="text-primary underline font-medium"
                               >
                                 Mark read
                               </button>
@@ -183,14 +183,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   logout();
                   navigate('/');
                 }}
-                className="hidden sm:inline-flex touch-target items-center px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-sm font-medium hover:border-[var(--accent)] transition"
+                className="hidden sm:inline-flex touch-target items-center px-3.5 py-2 rounded-[10px] border border-border bg-card text-sm font-medium hover:bg-soft hover:text-primary transition"
               >
                 {t.navLogout}
               </button>
             ) : (
               <Link
                 to="/login"
-                className="touch-target inline-flex items-center px-4 py-2 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-sm font-medium hover:bg-[var(--primary-hover)] transition"
+                className="touch-target inline-flex items-center px-4 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover transition"
               >
                 {t.navLogin}
               </Link>
@@ -200,7 +200,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
               aria-label="Toggle menu"
-              className="md:hidden touch-target p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] inline-flex items-center justify-center"
+              className="md:hidden touch-target p-2 rounded-[10px] border border-border bg-card inline-flex items-center justify-center"
             >
               {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -209,18 +209,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
         {/* Mobile Nav */}
         {menuOpen && (
-          <nav className="md:hidden border-t border-[var(--border)] bg-[var(--bg)] px-4 py-3 flex flex-col gap-1">
+          <nav className="md:hidden border-t border-border bg-card px-4 py-3 flex flex-col gap-1">
             <Link
               to="/cases"
               onClick={() => setMenuOpen(false)}
-              className="touch-target px-3 py-2 rounded-xl text-sm font-medium hover:bg-[var(--surface)] flex items-center"
+              className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft flex items-center"
             >
               {t.navCases}
             </Link>
             <a
               href="/#how-it-works"
               onClick={() => setMenuOpen(false)}
-              className="touch-target px-3 py-2 rounded-xl text-sm font-medium hover:bg-[var(--surface)] flex items-center"
+              className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft flex items-center"
             >
               {t.navHowItWorks}
             </a>
@@ -229,7 +229,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <Link
                   to={user.role === 'admin' ? '/admin' : '/dashboard'}
                   onClick={() => setMenuOpen(false)}
-                  className="touch-target px-3 py-2 rounded-xl text-sm font-medium hover:bg-[var(--surface)] flex items-center"
+                  className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft flex items-center"
                 >
                   {user.role === 'admin' ? 'Admin' : t.navDashboard}
                 </Link>
@@ -240,7 +240,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     setMenuOpen(false);
                     navigate('/');
                   }}
-                  className="touch-target text-left px-3 py-2 rounded-xl text-sm font-medium hover:bg-[var(--surface)]"
+                  className="touch-target text-left px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft"
                 >
                   {t.navLogout}
                 </button>
@@ -251,17 +251,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1">{children}</main>
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4">{children}</main>
 
       {/* Footer */}
-      <footer className="border-t border-[var(--border)] bg-[var(--surface)] mt-16">
-        <div className="max-w-6xl mx-auto px-4 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm text-[var(--muted)]">
+      <footer className="border-t border-border bg-card mt-20">
+        <div className="max-w-6xl mx-auto px-4 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm text-muted">
           <div>
-            <p className="font-semibold text-[var(--text)]">{t.brand}</p>
+            <p className="font-semibold text-text">{t.brand}</p>
             <p>{t.footerSdg}</p>
           </div>
           <div className="flex flex-wrap items-center gap-4">
-            <Link to="/docs" className="underline hover:text-[var(--primary)]">
+            <Link to="/docs" className="underline hover:text-primary">
               {t.navDocs}
             </Link>
             <span>•</span>

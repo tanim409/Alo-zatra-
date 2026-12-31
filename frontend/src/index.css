@@ -1,25 +1,27 @@
 @import "tailwindcss";
 
-:root {
-  --bg: #FAF8F3;
-  --surface: #F2EDE2;
-  --primary: #4A5328;
-  --primary-hover: #3B421F;
-  --text: #1F1F1A;
-  --muted: #5F5B50;
-  --accent: #B8943F;
-  --border: #E2DAC8;
+@theme {
+  --color-bg: #FAFAF7;
+  --color-card: #FFFFFF;
+  --color-border: #E6E8E3;
+  --color-primary: #0F5E4D;
+  --color-primary-hover: #0B4A3C;
+  --color-soft: #E8F3EF;
+  --color-accent: #E07A3F;
+  --color-text: #17201D;
+  --color-muted: #5B6661;
 }
 
 html.high-contrast {
-  --bg: #FFFFFF;
-  --surface: #F4F4F0;
-  --primary: #2D3512;
-  --primary-hover: #1E240B;
-  --text: #000000;
-  --muted: #2B2B26;
-  --accent: #8A691B;
-  --border: #33332D;
+  --color-bg: #FFFFFF;
+  --color-card: #FFFFFF;
+  --color-border: #17201D;
+  --color-primary: #083B30;
+  --color-primary-hover: #04251E;
+  --color-soft: #D9ECE5;
+  --color-accent: #B8511A;
+  --color-text: #000000;
+  --color-muted: #1F2925;
 }
 
 html.large-text {
@@ -27,15 +29,15 @@ html.large-text {
 }
 
 body {
-  background-color: var(--bg);
-  color: var(--text);
+  background-color: var(--color-bg);
+  color: var(--color-text);
   font-family: 'Hind Siliguri', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 /* Visible keyboard focus for WCAG AA */
 *:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--color-primary);
   outline-offset: 2px;
 }
 

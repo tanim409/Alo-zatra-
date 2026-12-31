@@ -37,25 +37,25 @@ export function CasesPage() {
   }, [district, barrier, status]);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-10 space-y-6">
+    <div className="py-10 space-y-8">
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold mb-2">{t.navCases}</h1>
-        <p className="text-sm text-[var(--muted)]">
+        <p className="text-sm text-muted">
           Verified cases only. Child identity is protected until responsibility is approved.
         </p>
       </div>
 
       {/* Filters */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
         <div>
-          <label htmlFor="filter-district" className="block text-xs font-medium mb-1">
+          <label htmlFor="filter-district" className="block text-xs font-medium text-muted mb-1.5">
             {t.districtLabel}
           </label>
           <select
             id="filter-district"
             value={district}
             onChange={(e) => setDistrict(e.target.value)}
-            className="touch-target w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+            className="touch-target w-full px-3.5 py-2 rounded-[10px] border border-border bg-bg text-sm"
           >
             <option value="">All</option>
             {lookups?.districts.map((d) => (
@@ -67,14 +67,14 @@ export function CasesPage() {
         </div>
 
         <div>
-          <label htmlFor="filter-barrier" className="block text-xs font-medium mb-1">
+          <label htmlFor="filter-barrier" className="block text-xs font-medium text-muted mb-1.5">
             {t.barrierLabel}
           </label>
           <select
             id="filter-barrier"
             value={barrier}
             onChange={(e) => setBarrier(e.target.value)}
-            className="touch-target w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+            className="touch-target w-full px-3.5 py-2 rounded-[10px] border border-border bg-bg text-sm"
           >
             <option value="">All</option>
             {lookups?.barriers.map((b) => (
@@ -86,14 +86,14 @@ export function CasesPage() {
         </div>
 
         <div>
-          <label htmlFor="filter-status" className="block text-xs font-medium mb-1">
+          <label htmlFor="filter-status" className="block text-xs font-medium text-muted mb-1.5">
             Status
           </label>
           <select
             id="filter-status"
             value={status}
             onChange={(e) => setStatus(e.target.value)}
-            className="touch-target w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+            className="touch-target w-full px-3.5 py-2 rounded-[10px] border border-border bg-bg text-sm"
           >
             <option value="">All</option>
             <option value="verified">{t.statusVerified}</option>
@@ -112,7 +112,7 @@ export function CasesPage() {
       ) : cases.length === 0 ? (
         <EmptyState />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {cases.map((item) => (
             <CaseCard key={item.id} item={item} />
           ))}
