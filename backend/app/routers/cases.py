@@ -91,7 +91,7 @@ def get_case_detail(
     viewer: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
-    case = case_service.get_case_by_code(db, case_code)
+    case = case_service.get_case_by_code(db, case_code, viewer=viewer, enforce_visibility=True)
     return privacy_service.serialize_case_for_viewer(db, case, viewer, log_identity_view=True)
 
 

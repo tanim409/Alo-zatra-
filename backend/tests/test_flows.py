@@ -328,3 +328,82 @@ def test_flow_7_question_report_and_transfer_end_to_end(client: TestClient):
     assert rev.json()["status"] == "approved"
     detail = client.get(f"/cases/{code}", headers=family_h).json()
     assert any("transfer approved" in (e["note"] or "").lower() for e in detail["status_events"])
+
+
+def test_unverified_case_hidden_from_supporter_until_verified(client: TestClient):
+    family_h = _login(client, "family@test.org")
+    supporter_h = _login(client, "supporter@test.org")
+    admin_h = _login(client, "admin@test.org")
+
+    # 1. Family applies -> saved as submitted (Unverified), appears in Admin queue + notification
+    created = client.post(
+        "/cases",
+        json={
+            "child_name": "Hidden Until Verified",
+            "age": 8,
+            "gender": "girl",
+            "district": "dhaka",
+            "upazila": "Mirpur",
+            "guardian_phone": "+8801700000991",
+            "target_class": "Class 2",
+            "primary_barrier": "cost",
+            "barriers": ["cost"],
+            "has_birth_certificate": False,
+            "needs": [{"need_type": "books"}],
+        },
+        headers=family_h,
+    )
+    assert created.status_code == 201
+    code = created.json()["case_code"]
+    need_id = created.json()["needs"][0]["id"]
+    assert created.json()["status"] == "submitted"
+
+    admin_queue = client.get("/cases/queue", headers=admin_h).json()
+    assert any(c["case_code"] == code for c in admin_queue)
+
+    # 2. Hidden from supporter (both list & direct detail), and cannot pledge or request responsibility
+    sup_list = client.get("/cases", headers=supporter_h).json()
+    assert all(c["case_code"] != code for c in sup_list)
+    assert client.get(f"/cases/{code}", headers=supporter_h).status_code == 404
+    assert (
+        client.post(
+            f"/cases/{code}/pledges",
+            json={"need_id": need_id, "amount": 500},
+            headers=supporter_h,
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            f"/cases/{code}/responsibility",
+            json={
+                "full_name": "Supporter",
+                "phone": "+8801800000001",
+                "occupation_or_org": "NGO",
+                "support_type": "full",
+                "duration_months": 12,
+                "privacy_consent": True,
+            },
+            headers=supporter_h,
+        ).status_code
+        == 400
+    )
+
+    # Family still sees own unverified case
+    fam_list = client.get("/cases", headers=family_h).json()
+    assert any(c["case_code"] == code and c["status"] == "submitted" for c in fam_list)
+
+    # 3. Admin verifies -> visible to supporter with Verified badge & family notified
+    ver = client.post(
+        f"/cases/{code}/verify",
+        json={"decision": "verify", "note": "Checked", "story_pii_checked": True},
+        headers=admin_h,
+    )
+    assert ver.status_code == 200
+    assert ver.json()["status"] == "verified"
+
+    sup_list_after = client.get("/cases", headers=supporter_h).json()
+    assert any(c["case_code"] == code and c["status"] == "verified" for c in sup_list_after)
+    assert client.get(f"/cases/{code}", headers=supporter_h).status_code == 200
+    fam_notifs = client.get("/notifications", headers=family_h).json()
+    assert any(code in n["title"] and "verified" in n["title"].lower() for n in fam_notifs)

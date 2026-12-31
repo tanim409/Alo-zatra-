@@ -141,6 +141,11 @@ def create_food_pledge(
             detail="Verified supporter account required",
         )
     case = get_case_by_code(db, case_code)
+    if case.status in ("submitted", "rejected", "withdrawn"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot pledge food support to an unverified or closed case",
+        )
     barriers = case.barriers or []
     if case.primary_barrier != "child_working" and "child_working" not in barriers:
         raise HTTPException(

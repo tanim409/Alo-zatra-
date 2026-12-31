@@ -281,7 +281,9 @@ def upload_case_photo(
     return case
 
 
-def get_case_by_code(db: Session, case_code: str) -> ChildCase:
+def get_case_by_code(
+    db: Session, case_code: str, viewer: User | None = None, enforce_visibility: bool = False
+) -> ChildCase:
     case = db.scalar(
         select(ChildCase)
         .options(
@@ -293,6 +295,11 @@ def get_case_by_code(db: Session, case_code: str) -> ChildCase:
     )
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+    if enforce_visibility and case.status not in PUBLIC_VISIBLE_STATUSES:
+        is_admin = viewer is not None and viewer.role == "admin"
+        is_owner = viewer is not None and case.submitted_by_id == viewer.id
+        if not (is_admin or is_owner):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
     return case
 
 
@@ -342,8 +349,15 @@ def list_cases(
         elif viewer.role == "school":
             stmt = stmt.where(ChildCase.linked_school_id == viewer.id)
     else:
-        # Unverified cases are NOT listed publicly
-        if viewer is None or viewer.role != "admin":
+        # Unverified cases are NOT listed publicly (only admin sees all; family sees own + public)
+        if viewer is None:
+            stmt = stmt.where(ChildCase.status.in_(PUBLIC_VISIBLE_STATUSES))
+        elif viewer.role == "family":
+            stmt = stmt.where(
+                (ChildCase.status.in_(PUBLIC_VISIBLE_STATUSES))
+                | (ChildCase.submitted_by_id == viewer.id)
+            )
+        elif viewer.role != "admin":
             stmt = stmt.where(ChildCase.status.in_(PUBLIC_VISIBLE_STATUSES))
 
     if district:
