@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
 import { CaseCard } from '../components/CaseCard';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateViews';
@@ -32,8 +32,31 @@ export function AdminConsole() {
   const { lang, districtLabel } = useApp();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [tab, setTab] = useState<AdminTab>('requests');
+  const validTabs: AdminTab[] = [
+    'requests',
+    'verification',
+    'questions',
+    'reports',
+    'transfers',
+    'users',
+    'cases',
+    'audit',
+  ];
+  const rawTab = searchParams.get('tab') as AdminTab | null;
+  const [tab, setTabState] = useState<AdminTab>(
+    rawTab && validTabs.includes(rawTab) ? rawTab : 'requests'
+  );
+  const setTab = (next: AdminTab) => {
+    setTabState(next);
+    setSearchParams({ tab: next });
+  };
+  useEffect(() => {
+    if (rawTab && validTabs.includes(rawTab)) {
+      setTabState(rawTab);
+    }
+  }, [rawTab]);
   const [queue, setQueue] = useState<CaseItem[]>([]);
   const [unclaimed, setUnclaimed] = useState<CaseItem[]>([]);
   const [respRequests, setRespRequests] = useState<ResponsibilityRequest[]>([]);
@@ -334,11 +357,11 @@ export function AdminConsole() {
                     key={c.id}
                     role="button"
                     tabIndex={0}
-                    onClick={() => navigate(`/cases/${c.case_code}`)}
+                    onClick={() => navigate(`/cases/${c.case_code}?from=admin&tab=verification`)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        navigate(`/cases/${c.case_code}`);
+                        navigate(`/cases/${c.case_code}?from=admin&tab=verification`);
                       }
                     }}
                     className="p-4 rounded-xl border border-border bg-bg hover:border-primary/50 hover:bg-soft/30 cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"

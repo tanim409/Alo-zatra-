@@ -83,12 +83,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 {t.navCases}
               </Link>
             )}
-            <a
-              href="/#how-it-works"
-              className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft hover:text-primary transition inline-flex items-center"
-            >
-              {t.navHowItWorks}
-            </a>
+            {user?.role !== 'admin' && (
+              <a
+                href="/#how-it-works"
+                className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft hover:text-primary transition inline-flex items-center"
+              >
+                {t.navHowItWorks}
+              </a>
+            )}
             {user && (
               <Link
                 to={user.role === 'admin' ? '/admin' : '/dashboard'}
@@ -251,13 +253,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 {t.navCases}
               </Link>
             )}
-            <a
-              href="/#how-it-works"
-              onClick={() => setMenuOpen(false)}
-              className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft flex items-center"
-            >
-              {t.navHowItWorks}
-            </a>
+            {user?.role !== 'admin' && (
+              <a
+                href="/#how-it-works"
+                onClick={() => setMenuOpen(false)}
+                className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft flex items-center"
+              >
+                {t.navHowItWorks}
+              </a>
+            )}
             {user && (
               <>
                 <div className="px-3 py-2 flex items-center justify-between gap-2">

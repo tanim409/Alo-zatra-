@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   BookOpen,
@@ -30,8 +30,28 @@ import type {
 
 export function CaseDetailPage() {
   const { code } = useParams<{ code: string }>();
+  const [searchParams] = useSearchParams();
   const { t, lang, lookups, districtLabel, barrierLabel, needLabel } = useApp();
   const { user } = useAuth();
+
+  const fromAdmin = searchParams.get('from') === 'admin' || user?.role === 'admin';
+  const adminReturnTab = searchParams.get('tab') || 'verification';
+  const backTo = fromAdmin
+    ? `/admin?tab=${adminReturnTab}`
+    : user?.role === 'family'
+    ? '/dashboard'
+    : user?.role === 'supporter'
+    ? '/dashboard'
+    : '/cases';
+  const backLabel = fromAdmin
+    ? lang === 'bn'
+      ? 'অ্যাডমিন প্যানেলে ফিরুন'
+      : 'Back to Admin'
+    : user?.role === 'family' || user?.role === 'supporter'
+    ? lang === 'bn'
+      ? 'ড্যাশবোর্ডে ফিরুন'
+      : 'Back to Dashboard'
+    : 'Back to Cases';
 
   const [item, setItem] = useState<CaseItem | null>(null);
   const [foodPledges, setFoodPledges] = useState<FoodPledge[]>([]);
@@ -164,10 +184,10 @@ export function CaseDetailPage() {
 
         <div className="flex flex-wrap gap-2">
           <Link
-            to="/cases"
-            className="touch-target px-4 py-2 rounded-2xl border border-border bg-bg text-sm font-medium inline-flex items-center"
+            to={backTo}
+            className="touch-target px-4 py-2 rounded-2xl border border-border bg-bg text-sm font-medium inline-flex items-center hover:bg-soft transition"
           >
-            Back to Cases
+            {backLabel}
           </Link>
         </div>
       </div>
