@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, noload, selectinload
 
 from app.core.security import compute_birth_hmac
 from app.core.storage import StorageService
@@ -357,13 +357,22 @@ def list_cases(
     status_filter: str | None = None,
     mine: bool = False,
 ) -> list[ChildCase]:
-    stmt = (
-        select(ChildCase)
-        .options(
+    load_opts = (
+        [
             selectinload(ChildCase.needs),
             selectinload(ChildCase.status_events),
             selectinload(ChildCase.action_tasks),
-        )
+        ]
+        if mine
+        else [
+            selectinload(ChildCase.needs),
+            noload(ChildCase.status_events),
+            noload(ChildCase.action_tasks),
+        ]
+    )
+    stmt = (
+        select(ChildCase)
+        .options(*load_opts)
         .order_by(ChildCase.created_at.desc())
     )
 

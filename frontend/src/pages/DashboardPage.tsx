@@ -183,7 +183,7 @@ export function DashboardPage() {
   const [myCases, setMyCases] = useState<CaseItem[]>([]);
   const [trackBundles, setTrackBundles] = useState<Record<string, TrackBundle>>({});
   const [myRequests, setMyRequests] = useState<ResponsibilityRequest[]>([]);
-  const [queue, setQueue] = useState<CaseItem[]>([]);
+  const [queue] = useState<CaseItem[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -216,47 +216,48 @@ export function DashboardPage() {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const [mine, notifs] = await Promise.all([
-        apiFetch<CaseItem[]>('/cases/mine'),
-        apiFetch<NotificationItem[]>('/notifications'),
-      ]);
-      setMyCases(mine);
-      setNotifications(notifs);
-
       if (user.role === 'supporter') {
-        const [pub, unver, reqs] = await Promise.all([
+        const [mine, notifs, pub, unver, reqs] = await Promise.all([
+          apiFetch<CaseItem[]>('/cases/mine'),
+          apiFetch<NotificationItem[]>('/notifications'),
           apiFetch<CaseItem[]>('/cases'),
           apiFetch<UnverifiedCaseItem[]>('/cases/unverified').catch(() => []),
           apiFetch<ResponsibilityRequest[]>('/responsibility/mine').catch(() => []),
         ]);
+        setMyCases(mine);
+        setNotifications(notifs);
         setAllCases(pub);
         setUnverifiedCases(unver);
         setMyRequests(reqs);
 
-        const bundles: Record<string, TrackBundle> = {};
-        await Promise.all(
-          mine.map(async (c) => {
-            const [confirmations, attendance, foodPledges] = await Promise.all([
-              apiFetch<CaseConfirmation[]>(`/cases/${c.case_code}/confirmations`).catch(() => []),
-              apiFetch<AttendanceRecord[]>(`/cases/${c.case_code}/attendance`).catch(() => []),
-              apiFetch<FoodPledge[]>(`/cases/${c.case_code}/food-pledges`).catch(() => []),
-            ]);
-            bundles[c.case_code] = { confirmations, attendance, foodPledges };
-          })
-        );
-        setTrackBundles(bundles);
+        // Load Track details in background without blocking initial dashboard render
+        if (mine.length > 0) {
+          void Promise.all(
+            mine.map(async (c) => {
+              const [confirmations, attendance, foodPledges] = await Promise.all([
+                apiFetch<CaseConfirmation[]>(`/cases/${c.case_code}/confirmations`).catch(() => []),
+                apiFetch<AttendanceRecord[]>(`/cases/${c.case_code}/attendance`).catch(() => []),
+                apiFetch<FoodPledge[]>(`/cases/${c.case_code}/food-pledges`).catch(() => []),
+              ]);
+              return [c.case_code, { confirmations, attendance, foodPledges }] as const;
+            })
+          ).then((entries) => {
+            setTrackBundles(Object.fromEntries(entries));
+          });
+        } else {
+          setTrackBundles({});
+        }
       } else {
+        const [mine, notifs] = await Promise.all([
+          apiFetch<CaseItem[]>('/cases/mine'),
+          apiFetch<NotificationItem[]>('/notifications'),
+        ]);
+        setMyCases(mine);
+        setNotifications(notifs);
         setAllCases(mine);
         setUnverifiedCases([]);
         setMyRequests([]);
         setTrackBundles({});
-      }
-
-      if (user.role === 'supporter' && user.status === 'verified') {
-        const q = await apiFetch<CaseItem[]>('/cases/queue').catch(() => []);
-        setQueue(q);
-      } else {
-        setQueue([]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : t.errorGeneric);
