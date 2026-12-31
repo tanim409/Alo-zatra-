@@ -14,9 +14,11 @@ import {
   Lock,
   Plus,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { AdminConsole } from './AdminPage';
 import { ErrorState } from '../components/StateViews';
 import { StatusBadge } from '../components/StatusBadge';
 import { useApp } from '../context/AppContext';
@@ -24,7 +26,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
 import type { CaseItem, ChildReport, NotificationItem } from '../types';
 
-type TabKey = 'overview' | 'cases' | 'apply' | 'work' | 'notifications';
+type TabKey = 'overview' | 'cases' | 'apply' | 'work' | 'notifications' | 'admin';
 
 interface NeedDraft {
   need_type: string;
@@ -129,10 +131,16 @@ export function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const rawTab = searchParams.get('tab') as TabKey | null;
-  const validTabs: TabKey[] = ['overview', 'cases', 'apply', 'work', 'notifications'];
+  const validTabs: TabKey[] = ['overview', 'cases', 'apply', 'work', 'notifications', 'admin'];
   const [tab, setTab] = useState<TabKey>(
     rawTab && validTabs.includes(rawTab) ? rawTab : 'overview'
   );
+
+  useEffect(() => {
+    if (rawTab && validTabs.includes(rawTab)) {
+      setTab(rawTab);
+    }
+  }, [rawTab]);
   const [applyMode, setApplyMode] = useState<'apply' | 'report'>(
     searchParams.get('mode') === 'report' ? 'report' : 'apply'
   );
@@ -189,7 +197,7 @@ export function DashboardPage() {
   };
 
   const loadData = async () => {
-    if (!user || user.role === 'admin') return;
+    if (!user) return;
     setLoading(true);
     setError(null);
     try {
@@ -202,7 +210,10 @@ export function DashboardPage() {
       setMyCases(mine);
       setNotifications(notifs);
 
-      if ((user.role === 'school' || user.role === 'supporter') && user.status === 'verified') {
+      if (
+        user.role === 'admin' ||
+        ((user.role === 'school' || user.role === 'supporter') && user.status === 'verified')
+      ) {
         const q = await apiFetch<CaseItem[]>('/cases/queue').catch(() => []);
         setQueue(q);
       } else {
@@ -318,7 +329,6 @@ export function DashboardPage() {
     );
   }
   if (!user) return <Navigate to="/login" replace />;
-  if (user.role === 'admin') return <Navigate to="/admin" replace />;
 
   const roleLabels = {
     family: lang === 'bn' ? 'পরিবার / সাহায্যকারী' : 'Family / Helper',
@@ -468,6 +478,15 @@ export function DashboardPage() {
           : `Notifications${unreadCount ? ` (${unreadCount})` : ''}`,
       icon: <Bell className="w-4 h-4 shrink-0" />,
     },
+    ...(user.role === 'admin'
+      ? [
+          {
+            key: 'admin' as TabKey,
+            label: lang === 'bn' ? 'অ্যাডমিন' : 'Admin',
+            icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -1341,6 +1360,8 @@ export function DashboardPage() {
             )}
           </section>
         )}
+        {/* TAB: ADMIN */}
+        {tab === 'admin' && user.role === 'admin' && <AdminConsole />}
       </div>
     </div>
   );

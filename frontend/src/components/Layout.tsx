@@ -68,7 +68,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </a>
             {user && (
               <Link
-                to={user.role === 'admin' ? '/admin' : '/dashboard'}
+                to={user.role === 'admin' ? '/dashboard?tab=admin' : '/dashboard'}
                 className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft hover:text-primary transition inline-flex items-center"
               >
                 {user.role === 'admin' ? 'Admin' : t.navDashboard}
@@ -227,7 +227,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             {user && (
               <>
                 <Link
-                  to={user.role === 'admin' ? '/admin' : '/dashboard'}
+                  to={user.role === 'admin' ? '/dashboard?tab=admin' : '/dashboard'}
                   onClick={() => setMenuOpen(false)}
                   className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft flex items-center"
                 >

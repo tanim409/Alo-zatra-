@@ -14,9 +14,9 @@ import type {
   User,
 } from '../types';
 
-export function AdminPage() {
+export function AdminConsole() {
   const { lang } = useApp();
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
 
   const [queue, setQueue] = useState<CaseItem[]>([]);
   const [unclaimed, setUnclaimed] = useState<CaseItem[]>([]);
@@ -63,9 +63,7 @@ export function AdminPage() {
     void loadAdminData();
   }, [user?.id]);
 
-  if (authLoading) return <div className="py-10"><LoadingState /></div>;
-  if (!user) return <Navigate to="/login" replace />;
-  if (user.role !== 'admin') return <Navigate to="/dashboard" replace />;
+  if (!user || user.role !== 'admin') return <Navigate to="/dashboard" replace />;
 
   const handleVerifyCase = async (caseCode: string, decision: 'verify' | 'reject') => {
     try {
@@ -122,7 +120,7 @@ export function AdminPage() {
   };
 
   return (
-    <div className="py-10 space-y-10">
+    <div className="space-y-8">
       <div className="p-6 sm:p-8 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold bg-soft text-primary mb-2">
