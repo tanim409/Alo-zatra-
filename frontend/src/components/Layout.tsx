@@ -55,12 +55,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
           {/* Desktop Nav */}
           <nav className="hidden md:flex items-center gap-1" aria-label="Main navigation">
-            <Link
-              to="/cases"
-              className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft hover:text-primary transition inline-flex items-center"
-            >
-              {t.navCases}
-            </Link>
+            {user?.role !== 'family' && (
+              <Link
+                to="/cases"
+                className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft hover:text-primary transition inline-flex items-center"
+              >
+                {t.navCases}
+              </Link>
+            )}
             <a
               href="/#how-it-works"
               className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft hover:text-primary transition inline-flex items-center"
@@ -211,13 +213,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {/* Mobile Nav */}
         {menuOpen && (
           <nav className="md:hidden border-t border-border bg-card px-4 py-3 flex flex-col gap-1">
-            <Link
-              to="/cases"
-              onClick={() => setMenuOpen(false)}
-              className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft flex items-center"
-            >
-              {t.navCases}
-            </Link>
+            {user?.role !== 'family' && (
+              <Link
+                to="/cases"
+                onClick={() => setMenuOpen(false)}
+                className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft flex items-center"
+              >
+                {t.navCases}
+              </Link>
+            )}
             <a
               href="/#how-it-works"
               onClick={() => setMenuOpen(false)}

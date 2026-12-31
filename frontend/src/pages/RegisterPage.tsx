@@ -69,7 +69,7 @@ export function RegisterPage() {
               className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
             >
               <option value="supporter">Supporter (Individual / NGO)</option>
-              <option value="family">Family / Helper</option>
+              <option value="family">Student</option>
             </select>
           </div>
 

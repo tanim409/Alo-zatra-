@@ -290,7 +290,7 @@ export function DashboardPage() {
   if (user.role === 'admin') return <Navigate to="/admin" replace />;
 
   const roleLabels = {
-    family: lang === 'bn' ? 'পরিবার / সাহায্যকারী' : 'Family / Helper',
+    family: lang === 'bn' ? 'শিক্ষার্থী' : 'Student',
     supporter: lang === 'bn' ? 'সহায়তাকারী' : 'Supporter',
     admin: 'Admin',
   };
@@ -370,11 +370,15 @@ export function DashboardPage() {
       label: lang === 'bn' ? 'একনজরে' : 'Overview',
       icon: <LayoutDashboard className="w-5 h-5 shrink-0" />,
     },
-    {
-      key: 'cases',
-      label: lang === 'bn' ? 'সকল কেস' : 'Cases',
-      icon: <FolderKanban className="w-5 h-5 shrink-0" />,
-    },
+    ...(user.role !== 'family'
+      ? [
+          {
+            key: 'cases' as TabKey,
+            label: lang === 'bn' ? 'সকল কেস' : 'Cases',
+            icon: <FolderKanban className="w-5 h-5 shrink-0" />,
+          },
+        ]
+      : []),
     ...(user.role !== 'supporter'
       ? [
           {
@@ -386,7 +390,14 @@ export function DashboardPage() {
       : []),
     {
       key: 'work',
-      label: lang === 'bn' ? 'আমার কাজ' : 'My Work',
+      label:
+        user.role === 'family'
+          ? lang === 'bn'
+            ? 'আমার আবেদন'
+            : 'My application'
+          : lang === 'bn'
+          ? 'আমার কাজ'
+          : 'My Work',
       icon: <Briefcase className="w-5 h-5 shrink-0" />,
     },
     {
@@ -760,7 +771,7 @@ export function DashboardPage() {
         )}
 
         {/* TAB: CASES */}
-        {tab === 'cases' && (
+        {tab === 'cases' && user.role !== 'family' && (
           <section className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
               <input

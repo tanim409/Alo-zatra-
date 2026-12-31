@@ -175,7 +175,7 @@ export function LoginPage() {
                   onClick={() => void handleDemo(role)}
                   className="touch-target px-3 py-2.5 rounded-[10px] border border-primary/40 bg-card text-primary text-sm font-medium capitalize hover:bg-soft transition"
                 >
-                  Demo: {role}
+                  Demo: {role === 'family' ? 'student' : role}
                 </button>
               ))}
             </div>
