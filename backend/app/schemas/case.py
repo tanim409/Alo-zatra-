@@ -20,8 +20,8 @@ CaseStatus = Literal[
 class CaseNeedCreate(BaseModel):
     need_type: str = Field(min_length=1, max_length=64)
     description: str | None = Field(default=None, max_length=255)
-    frequency: Literal["one_time", "monthly"] = "one_time"
-    amount_required: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    frequency: Literal["one_time", "monthly"] | None = None
+    amount_required: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
 
 
 class CaseNeedOut(BaseModel):
@@ -199,6 +199,7 @@ class VerifyCaseRequest(BaseModel):
     note: str = Field(min_length=2, max_length=500)
     story_pii_checked: bool = True
     sanitized_story: str | None = Field(default=None, max_length=2000)
+    edited_needs: list[CaseNeedCreate] | None = None
 
 
 class ResponsibilityRequestCreate(BaseModel):

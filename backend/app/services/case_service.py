@@ -18,7 +18,7 @@ from app.models.case import (
     IdentityAuditLog,
     ResponsibilityRequest,
 )
-from app.models.lookup import Barrier
+from app.models.lookup import Barrier, NeedType
 from app.models.notification import Notification
 from app.models.user import User
 from app.schemas.case import (
@@ -205,17 +205,25 @@ def create_case(db: Session, user: User, req: CaseCreateRequest) -> ChildCase:
     db.add(case)
     db.flush()
 
+    need_defaults = {
+        nt.code: nt
+        for nt in db.scalars(select(NeedType)).all()
+    }
     for need in req.needs:
+        nt = need_defaults.get(need.need_type)
+        amount = need.amount_required
+        if amount is None:
+            amount = nt.default_amount if nt else 1000
         freq = need.frequency
-        if need.need_type == "food_support" and freq == "one_time":
-            freq = "monthly"
+        if freq is None:
+            freq = nt.default_frequency if nt else ("monthly" if need.need_type == "food_support" else "one_time")
         db.add(
             CaseNeed(
                 case_id=case.id,
                 need_type=need.need_type,
-                description=need.description,
+                description=need.description or (nt.label_en if nt else None),
                 frequency=freq,
-                amount_required=need.amount_required,
+                amount_required=amount,
             )
         )
 
@@ -397,6 +405,23 @@ def verify_case(
         )
     if req.sanitized_story is not None:
         case.story = req.sanitized_story
+    if req.edited_needs is not None:
+        case.needs.clear()
+        db.flush()
+        need_defaults = {nt.code: nt for nt in db.scalars(select(NeedType)).all()}
+        for need in req.edited_needs:
+            nt = need_defaults.get(need.need_type)
+            amount = need.amount_required if need.amount_required is not None else (nt.default_amount if nt else 1000)
+            freq = need.frequency if need.frequency is not None else (nt.default_frequency if nt else "one_time")
+            db.add(
+                CaseNeed(
+                    case_id=case.id,
+                    need_type=need.need_type,
+                    description=need.description,
+                    frequency=freq,
+                    amount_required=amount,
+                )
+            )
     _transition_status(db, case, target, user, req.note)
     if target == "verified":
         case.verified_by_id = user.id

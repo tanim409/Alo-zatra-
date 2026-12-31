@@ -131,6 +131,8 @@ export interface NeedTypeLookup {
   code: string;
   label_en: string;
   label_bn: string;
+  default_amount?: string;
+  default_frequency?: string;
 }
 
 export interface Lookups {

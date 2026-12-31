@@ -1,4 +1,5 @@
-from sqlalchemy import Integer, String
+from decimal import Decimal
+from sqlalchemy import Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -31,3 +32,9 @@ class NeedType(Base):
     code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     label_en: Mapped[str] = mapped_column(String(120), nullable=False)
     label_bn: Mapped[str] = mapped_column(String(120), nullable=False)
+    default_amount: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2), nullable=False, default=Decimal("1000.00"), server_default="1000.00"
+    )
+    default_frequency: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="one_time", server_default="one_time"
+    )

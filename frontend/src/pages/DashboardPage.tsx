@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   Bell,
   Briefcase,
-  Check,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -12,11 +11,10 @@ import {
   FolderKanban,
   LayoutDashboard,
   Lock,
-  Plus,
   ShieldAlert,
   Sparkles,
-  Trash2,
 } from 'lucide-react';
+import { EasyApplyForm } from '../components/EasyApplyForm';
 import { ErrorState } from '../components/StateViews';
 import { StatusBadge } from '../components/StatusBadge';
 import { useApp } from '../context/AppContext';
@@ -25,12 +23,6 @@ import { apiFetch } from '../lib/api';
 import type { CaseItem, ChildReport, NotificationItem } from '../types';
 
 type TabKey = 'overview' | 'cases' | 'apply' | 'work' | 'notifications';
-
-interface NeedDraft {
-  need_type: string;
-  description: string;
-  amount_required: string;
-}
 
 function DashboardSkeleton() {
   return (
@@ -123,9 +115,8 @@ function DashboardCaseCard({ item }: { item: CaseItem }) {
 }
 
 export function DashboardPage() {
-  const { t, lang, lookups, districtLabel, barrierLabel, needLabel } = useApp();
+  const { t, lang, lookups, districtLabel } = useApp();
   const { user, loading: authLoading } = useAuth();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const rawTab = searchParams.get('tab') as TabKey | null;
@@ -155,36 +146,12 @@ export function DashboardPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [verifyNote, setVerifyNote] = useState('Verified after community check');
-
-  // Apply form state
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [childName, setChildName] = useState('');
-  const [age, setAge] = useState('9');
-  const [gender, setGender] = useState<'boy' | 'girl' | 'other'>('boy');
-  const [district, setDistrict] = useState('dhaka');
-  const [upazila, setUpazila] = useState('');
-  const [guardianPhone, setGuardianPhone] = useState('');
-  const [hasBirthCert, setHasBirthCert] = useState(false);
-  const [birthRegNumber, setBirthRegNumber] = useState('');
-  const [targetClass, setTargetClass] = useState('Class 3');
-  const [primaryBarrier, setPrimaryBarrier] = useState('cost');
-  const [currentSituation, setCurrentSituation] = useState('');
-  const [dailyWorkType, setDailyWorkType] = useState('');
-  const [dailyWorkHours, setDailyWorkHours] = useState('0');
-  const [workplaceName, setWorkplaceName] = useState('');
-  const [familySituation, setFamilySituation] = useState('');
-  const [reasonNotAttending, setReasonNotAttending] = useState('');
-  const [estimatedMonthlyCost, setEstimatedMonthlyCost] = useState('1500');
-  const [story, setStory] = useState('');
   const [storyPiiChecked, setStoryPiiChecked] = useState(true);
-  const [needs, setNeeds] = useState<NeedDraft[]>([
-    { need_type: 'books', description: 'Textbooks & notebooks', amount_required: '1500' },
-  ]);
+
+  // Report form state
   const [formErr, setFormErr] = useState<string | null>(null);
   const [formOk, setFormOk] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  // Report form state
   const [repDistrict, setRepDistrict] = useState('dhaka');
   const [repArea, setRepArea] = useState('');
   const [repDesc, setRepDesc] = useState('');
@@ -399,49 +366,6 @@ export function DashboardPage() {
     }
   };
 
-  const handleApplySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormErr(null);
-    setFormOk(null);
-    setSubmitting(true);
-    try {
-      const created = await apiFetch<CaseItem>('/cases', {
-        method: 'POST',
-        body: JSON.stringify({
-          child_name: childName,
-          age: Number(age),
-          gender,
-          district,
-          upazila,
-          guardian_phone: guardianPhone,
-          target_class: targetClass,
-          current_situation: currentSituation || null,
-          daily_work_type: dailyWorkType || null,
-          daily_work_hours: dailyWorkHours ? Number(dailyWorkHours) : null,
-          workplace_name: workplaceName || null,
-          family_situation: familySituation || null,
-          reason_not_attending: reasonNotAttending || null,
-          estimated_monthly_cost: estimatedMonthlyCost ? Number(estimatedMonthlyCost) : null,
-          story: story || null,
-          primary_barrier: primaryBarrier,
-          barriers: [primaryBarrier],
-          has_birth_certificate: hasBirthCert,
-          birth_reg_number: hasBirthCert ? birthRegNumber : null,
-          needs: needs.map((n) => ({
-            need_type: n.need_type,
-            description: n.description || null,
-            amount_required: Number(n.amount_required),
-          })),
-        }),
-      });
-      navigate(`/cases/${created.case_code}`);
-    } catch (err) {
-      setFormErr(err instanceof Error ? err.message : 'Submission failed');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const handleReportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormErr(null);
@@ -481,22 +405,22 @@ export function DashboardPage() {
     {
       key: 'overview',
       label: lang === 'bn' ? 'একনজরে' : 'Overview',
-      icon: <LayoutDashboard className="w-4 h-4 shrink-0" />,
+      icon: <LayoutDashboard className="w-5 h-5 shrink-0" />,
     },
     {
       key: 'cases',
       label: lang === 'bn' ? 'সকল কেস' : 'Cases',
-      icon: <FolderKanban className="w-4 h-4 shrink-0" />,
+      icon: <FolderKanban className="w-5 h-5 shrink-0" />,
     },
     {
       key: 'apply',
       label: lang === 'bn' ? 'আবেদন/রিপোর্ট' : 'Apply/Report',
-      icon: <FilePlus2 className="w-4 h-4 shrink-0" />,
+      icon: <FilePlus2 className="w-5 h-5 shrink-0" />,
     },
     {
       key: 'work',
       label: lang === 'bn' ? 'আমার কাজ' : 'My Work',
-      icon: <Briefcase className="w-4 h-4 shrink-0" />,
+      icon: <Briefcase className="w-5 h-5 shrink-0" />,
     },
     {
       key: 'notifications',
@@ -504,33 +428,33 @@ export function DashboardPage() {
         lang === 'bn'
           ? `নোটিফিকেশন${unreadCount ? ` (${unreadCount})` : ''}`
           : `Notifications${unreadCount ? ` (${unreadCount})` : ''}`,
-      icon: <Bell className="w-4 h-4 shrink-0" />,
+      icon: <Bell className="w-5 h-5 shrink-0" />,
     },
   ];
 
   return (
-    <div className="py-8 pb-24 md:pb-10 flex flex-col md:flex-row gap-6 items-start">
-      {/* Desktop Left Sidebar (240px) */}
-      <aside
+    <div className="py-8 pb-24 md:pb-10 space-y-6">
+      {/* Desktop Top Menu (large icon + label, no left sidebar) */}
+      <nav
         aria-label="Dashboard navigation"
-        className="hidden md:flex flex-col w-60 shrink-0 p-3 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] sticky top-20 space-y-1"
+        className="hidden md:grid grid-cols-5 gap-3"
       >
         {navItems.map((item) => (
           <button
             key={item.key}
             type="button"
             onClick={() => selectTab(item.key)}
-            className={`touch-target w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[10px] text-sm font-medium text-left transition ${
+            className={`touch-target flex items-center justify-center gap-2.5 px-4 py-3.5 rounded-2xl border text-sm font-semibold shadow-[0_1px_3px_rgba(23,32,29,0.05)] transition ${
               tab === item.key
-                ? 'bg-primary text-white'
-                : 'text-text hover:bg-soft hover:text-primary'
+                ? 'bg-primary text-white border-primary'
+                : 'bg-card border-border text-text hover:bg-soft hover:text-primary'
             }`}
           >
             {item.icon}
             <span>{item.label}</span>
           </button>
         ))}
-      </aside>
+      </nav>
 
       {/* Mobile Bottom Bar */}
       <nav
@@ -553,7 +477,7 @@ export function DashboardPage() {
       </nav>
 
       {/* Main Panel */}
-      <div className="flex-1 min-w-0 w-full space-y-6">
+      <div className="w-full space-y-6">
         {error && <ErrorState message={error} onRetry={loadData} />}
 
         {/* TAB: OVERVIEW */}
@@ -563,6 +487,55 @@ export function DashboardPage() {
               <DashboardSkeleton />
             ) : (
               <div className="space-y-6">
+                {/* 0. Two big action cards first */}
+                <section className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setApplyMode('apply');
+                      selectTab('apply');
+                    }}
+                    className="p-6 rounded-2xl border border-primary/30 bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] hover:border-primary hover:bg-soft/40 transition text-left flex items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <span className="inline-flex items-center gap-2 text-lg font-bold text-primary">
+                        <FilePlus2 className="w-6 h-6 text-accent" />
+                        <span>
+                          {lang === 'bn' ? 'শিশুর জন্য আবেদন করুন' : 'Apply for a child'}
+                        </span>
+                      </span>
+                      <p className="text-sm text-muted">
+                        {lang === 'bn'
+                          ? 'সহজ ৪ ধাপে শিশুর তথ্য জমা দিন'
+                          : 'Submit a child application in 4 easy steps'}
+                      </p>
+                    </div>
+                    <ArrowRight className="w-5 h-5 text-primary shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setApplyMode('report');
+                      selectTab('apply');
+                    }}
+                    className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] hover:border-primary hover:bg-soft/40 transition text-left flex items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <span className="inline-flex items-center gap-2 text-lg font-bold text-text">
+                        <ShieldAlert className="w-6 h-6 text-accent" />
+                        <span>{lang === 'bn' ? 'শিশু রিপোর্ট করুন' : 'Report a child'}</span>
+                      </span>
+                      <p className="text-sm text-muted">
+                        {lang === 'bn'
+                          ? 'রাস্তায় বা কাজে থাকা শিশুর তথ্য জানান'
+                          : 'Safely report an out-of-school child'}
+                      </p>
+                    </div>
+                    <ArrowRight className="w-5 h-5 text-primary shrink-0" />
+                  </button>
+                </section>
+
                 {/* 1. Welcome row */}
                 <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1.5">
@@ -835,333 +808,7 @@ export function DashboardPage() {
             )}
 
             {applyMode === 'apply' ? (
-              <form
-                onSubmit={handleApplySubmit}
-                className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-5 max-w-2xl"
-              >
-                <div className="flex gap-2 text-xs font-medium">
-                  {[1, 2, 3].map((n) => (
-                    <span
-                      key={n}
-                      className={`flex-1 text-center py-2 rounded-[10px] border ${
-                        step === n
-                          ? 'bg-primary text-white border-primary'
-                          : 'bg-bg text-muted border-border'
-                      }`}
-                    >
-                      {n === 1
-                        ? lang === 'bn'
-                          ? '১. শিশু'
-                          : '1. Child'
-                        : n === 2
-                        ? lang === 'bn'
-                          ? '২. অবস্থা'
-                          : '2. Situation'
-                        : lang === 'bn'
-                        ? '৩. প্রয়োজন'
-                        : '3. Needs'}
-                    </span>
-                  ))}
-                </div>
-
-                {step === 1 && (
-                  <div className="space-y-3">
-                    <input
-                      type="text"
-                      required
-                      placeholder={lang === 'bn' ? 'শিশুর নাম *' : 'Child full name *'}
-                      value={childName}
-                      onChange={(e) => setChildName(e.target.value)}
-                      className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                    />
-                    <div className="grid grid-cols-2 gap-3">
-                      <input
-                        type="number"
-                        min={3}
-                        max={18}
-                        required
-                        placeholder="Age"
-                        value={age}
-                        onChange={(e) => setAge(e.target.value)}
-                        className="touch-target px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                      />
-                      <select
-                        value={gender}
-                        onChange={(e) => setGender(e.target.value as 'boy' | 'girl' | 'other')}
-                        className="touch-target px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                      >
-                        <option value="boy">Boy / ছেলে</option>
-                        <option value="girl">Girl / মেয়ে</option>
-                        <option value="other">Other</option>
-                      </select>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <select
-                        value={district}
-                        onChange={(e) => setDistrict(e.target.value)}
-                        className="touch-target px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                      >
-                        {lookups?.districts.map((d) => (
-                          <option key={d.code} value={d.code}>
-                            {lang === 'bn' ? d.name_bn : d.name_en}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="text"
-                        required
-                        placeholder={lang === 'bn' ? 'এলাকা / উপজেলা *' : 'Upazila / Area *'}
-                        value={upazila}
-                        onChange={(e) => setUpazila(e.target.value)}
-                        className="touch-target px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                      />
-                    </div>
-                    <input
-                      type="text"
-                      required
-                      placeholder={lang === 'bn' ? 'অভিভাবকের ফোন *' : 'Guardian phone *'}
-                      value={guardianPhone}
-                      onChange={(e) => setGuardianPhone(e.target.value)}
-                      className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                    />
-                    <label className="flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={hasBirthCert}
-                        onChange={(e) => setHasBirthCert(e.target.checked)}
-                        className="w-4 h-4 accent-primary"
-                      />
-                      <span>
-                        {lang === 'bn'
-                          ? 'জন্ম নিবন্ধন সনদ আছে'
-                          : 'Has birth registration certificate'}
-                      </span>
-                    </label>
-                    {hasBirthCert && (
-                      <input
-                        type="text"
-                        required
-                        placeholder={
-                          lang === 'bn' ? 'জন্ম নিবন্ধন নম্বর' : 'Birth registration number'
-                        }
-                        value={birthRegNumber}
-                        onChange={(e) => setBirthRegNumber(e.target.value)}
-                        className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                      />
-                    )}
-                  </div>
-                )}
-
-                {step === 2 && (
-                  <div className="space-y-3">
-                    <input
-                      type="text"
-                      required
-                      placeholder={
-                        lang === 'bn' ? 'শ্রেণি (যেমন Class 3)' : 'Target Class (e.g. Class 3)'
-                      }
-                      value={targetClass}
-                      onChange={(e) => setTargetClass(e.target.value)}
-                      className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                    />
-                    <select
-                      value={primaryBarrier}
-                      onChange={(e) => setPrimaryBarrier(e.target.value)}
-                      className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                    >
-                      {lookups?.barriers.map((b) => (
-                        <option key={b.code} value={b.code}>
-                          {lang === 'bn' ? b.label_bn : b.label_en}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="text"
-                      placeholder={lang === 'bn' ? 'বর্তমান অবস্থা' : 'Current situation'}
-                      value={currentSituation}
-                      onChange={(e) => setCurrentSituation(e.target.value)}
-                      className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                    />
-                    <div className="grid grid-cols-2 gap-3">
-                      <input
-                        type="text"
-                        placeholder={lang === 'bn' ? 'দৈনিক কাজের ধরন' : 'Daily work type (if any)'}
-                        value={dailyWorkType}
-                        onChange={(e) => setDailyWorkType(e.target.value)}
-                        className="touch-target px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        max={18}
-                        placeholder={lang === 'bn' ? 'কাজের ঘণ্টা/দিন' : 'Work hours / day'}
-                        value={dailyWorkHours}
-                        onChange={(e) => setDailyWorkHours(e.target.value)}
-                        className="touch-target px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                      />
-                    </div>
-                    <input
-                      type="text"
-                      placeholder={lang === 'bn' ? 'কর্মস্থলের নাম (গোপন থাকবে)' : 'Workplace name (kept private until approved)'}
-                      value={workplaceName}
-                      onChange={(e) => setWorkplaceName(e.target.value)}
-                      className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                    />
-                    <input
-                      type="text"
-                      placeholder={lang === 'bn' ? 'পারিবারিক অবস্থা' : 'Family situation'}
-                      value={familySituation}
-                      onChange={(e) => setFamilySituation(e.target.value)}
-                      className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                    />
-                    <div className="grid grid-cols-2 gap-3">
-                      <input
-                        type="text"
-                        placeholder={lang === 'bn' ? 'স্কুলে না যাওয়ার কারণ' : 'Reason for not attending'}
-                        value={reasonNotAttending}
-                        onChange={(e) => setReasonNotAttending(e.target.value)}
-                        className="touch-target px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        placeholder={lang === 'bn' ? 'মাসিক আনুমানিক খরচ (৳)' : 'Est. monthly cost (BDT)'}
-                        value={estimatedMonthlyCost}
-                        onChange={(e) => setEstimatedMonthlyCost(e.target.value)}
-                        className="touch-target px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                      />
-                    </div>
-                    <textarea
-                      rows={3}
-                      placeholder={
-                        lang === 'bn'
-                          ? 'সংক্ষিপ্ত বিবরণ (কোনো নাম, ঠিকানা বা ফোন লিখবেন না)'
-                          : 'Background story (do NOT include name, address, phone, or school/workplace)'
-                      }
-                      value={story}
-                      onChange={(e) => setStory(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
-                    />
-                  </div>
-                )}
-
-                {step === 3 && (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium">
-                        {lang === 'bn' ? 'প্রয়োজনীয় উপকরণ' : 'Required Items'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setNeeds((prev) => [
-                            ...prev,
-                            { need_type: 'uniform', description: '', amount_required: '1000' },
-                          ])
-                        }
-                        className="inline-flex items-center gap-1 text-xs font-medium text-primary underline"
-                      >
-                        <Plus className="w-3.5 h-3.5" /> Add
-                      </button>
-                    </div>
-                    {needs.map((n, idx) => (
-                      <div key={idx} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <select
-                          value={n.need_type}
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            setNeeds((prev) =>
-                              prev.map((x, i) => (i === idx ? { ...x, need_type: v } : x))
-                            );
-                          }}
-                          className="touch-target px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
-                        >
-                          {lookups?.need_types.map((nt) => (
-                            <option key={nt.code} value={nt.code}>
-                              {lang === 'bn' ? nt.label_bn : nt.label_en}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          type="number"
-                          min={1}
-                          required
-                          value={n.amount_required}
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            setNeeds((prev) =>
-                              prev.map((x, i) => (i === idx ? { ...x, amount_required: v } : x))
-                            );
-                          }}
-                          className="touch-target px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
-                        />
-                        <div className="flex gap-1">
-                          <input
-                            type="text"
-                            placeholder="Note"
-                            value={n.description}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              setNeeds((prev) =>
-                                prev.map((x, i) => (i === idx ? { ...x, description: v } : x))
-                              );
-                            }}
-                            className="touch-target flex-1 px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
-                          />
-                          {needs.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => setNeeds((prev) => prev.filter((_, i) => i !== idx))}
-                              className="p-2 text-[#8F2424]"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                    <p className="text-xs text-muted">
-                      {districtLabel(district)} • {barrierLabel(primaryBarrier)} •{' '}
-                      {needs
-                        .map((n) => `${needLabel(n.need_type)} ৳${n.amount_required}`)
-                        .join(', ')}
-                    </p>
-                  </div>
-                )}
-
-                <div className="flex justify-between pt-2">
-                  {step > 1 ? (
-                    <button
-                      type="button"
-                      onClick={() => setStep((s) => (s - 1) as 1 | 2 | 3)}
-                      className="touch-target px-4 py-2 rounded-[10px] border border-border bg-card text-sm"
-                    >
-                      {lang === 'bn' ? 'পেছনে' : 'Back'}
-                    </button>
-                  ) : (
-                    <span />
-                  )}
-
-                  {step < 3 ? (
-                    <button
-                      type="button"
-                      onClick={() => setStep((s) => (s + 1) as 1 | 2 | 3)}
-                      className="touch-target px-5 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover transition"
-                    >
-                      {lang === 'bn' ? 'পরবর্তী' : 'Next'}
-                    </button>
-                  ) : (
-                    <button
-                      type="submit"
-                      disabled={submitting}
-                      className="touch-target inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
-                    >
-                      <Check className="w-4 h-4" />
-                      <span>{lang === 'bn' ? 'আবেদন জমা দিন' : 'Submit Application'}</span>
-                    </button>
-                  )}
-                </div>
-              </form>
+              <EasyApplyForm onSuccess={() => void loadData(true)} />
             ) : (
               <form
                 onSubmit={handleReportSubmit}

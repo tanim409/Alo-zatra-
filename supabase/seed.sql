@@ -87,15 +87,17 @@ INSERT INTO barriers (code, label_en, label_bn, default_task_en, default_task_bn
   ('other', 'Other barrier', 'অন্যান্য বাধা', 'Assess individual barrier and assign local mentor', 'ব্যক্তিগত সমস্যা যাচাই করে স্থানীয় মেন্টর নিয়োগ করা')
 ON CONFLICT (code) DO NOTHING;
 
--- 3. Lookup: Need Types
-INSERT INTO need_types (code, label_en, label_bn) VALUES
-  ('books', 'Books & Stationery', 'বই ও খাতা-কলম'),
-  ('uniform', 'School Uniform & Shoes', 'স্কুল ইউনিফর্ম ও জুতা'),
-  ('exam_fee', 'Exam Fee', 'পরীক্ষার ফি'),
-  ('tuition', 'Tuition / Admission Fee', 'টিউশন / ভর্তি ফি'),
-  ('food_support', 'Monthly Food Support', 'মাসিক খাদ্য সহায়তা'),
-  ('other', 'Other Support', 'অন্যান্য সহায়তা')
-ON CONFLICT (code) DO NOTHING;
+-- 3. Lookup: Need Types (with default amounts & frequencies)
+INSERT INTO need_types (code, label_en, label_bn, default_amount, default_frequency) VALUES
+  ('books', 'Books & Stationery', 'বই ও খাতা-কলম', 1500.00, 'one_time'),
+  ('uniform', 'School Uniform & Shoes', 'স্কুল ইউনিফর্ম ও জুতা', 2000.00, 'one_time'),
+  ('exam_fee', 'Exam Fee', 'পরীক্ষার ফি', 600.00, 'one_time'),
+  ('tuition', 'Tuition / Transport', 'টিউশন / যাতায়াত', 1200.00, 'monthly'),
+  ('food_support', 'Monthly Food Support', 'মাসিক খাদ্য সহায়তা', 2500.00, 'monthly'),
+  ('other', 'Other Support', 'অন্যান্য সহায়তা', 1000.00, 'one_time')
+ON CONFLICT (code) DO UPDATE SET
+  default_amount = EXCLUDED.default_amount,
+  default_frequency = EXCLUDED.default_frequency;
 
 -- 4. Demo Users (is_demo = true, one per role; password: DemoPassword123!)
 INSERT INTO users (id, email, password_hash, full_name, role, status, organization_name, phone, district, verification_note, is_demo, created_at, updated_at) VALUES

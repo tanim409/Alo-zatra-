@@ -189,6 +189,8 @@ class NeedTypeOut(BaseModel):
     code: str
     label_en: str
     label_bn: str
+    default_amount: Decimal = Decimal("1000.00")
+    default_frequency: str = "one_time"
 
     model_config = {"from_attributes": True}
 
