@@ -59,6 +59,11 @@ def create_item_pledge(
     db: Session, user: User, case_code: str, req: ItemPledgeCreateRequest
 ) -> ItemPledge:
     case = get_case_by_code(db, case_code)
+    if case.status == "submitted" and user.role == "supporter":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Actions are not allowed on unverified cases",
+        )
     if case.status in ("submitted", "rejected", "withdrawn"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -141,6 +146,11 @@ def create_food_pledge(
             detail="Verified supporter account required",
         )
     case = get_case_by_code(db, case_code)
+    if case.status == "submitted" and user.role == "supporter":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Actions are not allowed on unverified cases",
+        )
     if case.status in ("submitted", "rejected", "withdrawn"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

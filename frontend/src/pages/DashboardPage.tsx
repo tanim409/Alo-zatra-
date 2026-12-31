@@ -16,12 +16,39 @@ import {
 import { EasyApplyForm } from '../components/EasyApplyForm';
 import { ErrorState } from '../components/StateViews';
 import { StatusBadge } from '../components/StatusBadge';
+import { SupporterTrackCard, type TrackBundle } from '../components/SupporterTrackCard';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
-import type { CaseItem, ChildReport, NotificationItem, ResponsibilityRequest } from '../types';
+import type {
+  AttendanceRecord,
+  CaseConfirmation,
+  CaseItem,
+  ChildReport,
+  FoodPledge,
+  NotificationItem,
+  ResponsibilityRequest,
+} from '../types';
 
-type TabKey = 'overview' | 'cases' | 'apply' | 'work' | 'notifications';
+type TabKey =
+  | 'overview'
+  | 'cases'
+  | 'apply'
+  | 'work'
+  | 'notifications'
+  | 'verified'
+  | 'unverified'
+  | 'track'
+  | 'requests';
+
+interface UnverifiedCaseItem {
+  id: string;
+  case_code: string;
+  status: string;
+  district: string;
+  target_class: string;
+  primary_barrier: string;
+}
 
 function DashboardSkeleton() {
   return (
@@ -114,28 +141,47 @@ function DashboardCaseCard({ item }: { item: CaseItem }) {
 }
 
 export function DashboardPage() {
-  const { t, lang, lookups, districtLabel } = useApp();
+  const { t, lang, lookups, districtLabel, barrierLabel } = useApp();
   const { user, loading: authLoading } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const rawTab = searchParams.get('tab') as TabKey | null;
-  const validTabs: TabKey[] = ['overview', 'cases', 'apply', 'work', 'notifications'];
+  const validTabs: TabKey[] = [
+    'overview',
+    'cases',
+    'apply',
+    'work',
+    'notifications',
+    'verified',
+    'unverified',
+    'track',
+    'requests',
+  ];
   const [tab, setTab] = useState<TabKey>(
     rawTab && validTabs.includes(rawTab) ? rawTab : 'overview'
   );
 
   useEffect(() => {
-    if (rawTab && validTabs.includes(rawTab)) {
+    if (user?.role === 'supporter') {
+      const supTabs: TabKey[] = ['verified', 'unverified', 'track', 'requests', 'notifications'];
+      if (rawTab && supTabs.includes(rawTab)) {
+        setTab(rawTab);
+      } else if (!supTabs.includes(tab)) {
+        setTab('verified');
+      }
+    } else if (rawTab && validTabs.includes(rawTab)) {
       setTab(rawTab);
     }
-  }, [rawTab]);
+  }, [rawTab, user?.role]);
   const [applyMode, setApplyMode] = useState<'apply' | 'report'>(
     searchParams.get('mode') === 'report' ? 'report' : 'apply'
   );
 
   // Real API state
   const [allCases, setAllCases] = useState<CaseItem[]>([]);
+  const [unverifiedCases, setUnverifiedCases] = useState<UnverifiedCaseItem[]>([]);
   const [myCases, setMyCases] = useState<CaseItem[]>([]);
+  const [trackBundles, setTrackBundles] = useState<Record<string, TrackBundle>>({});
   const [myRequests, setMyRequests] = useState<ResponsibilityRequest[]>([]);
   const [queue, setQueue] = useState<CaseItem[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -178,15 +224,32 @@ export function DashboardPage() {
       setNotifications(notifs);
 
       if (user.role === 'supporter') {
-        const [pub, reqs] = await Promise.all([
+        const [pub, unver, reqs] = await Promise.all([
           apiFetch<CaseItem[]>('/cases'),
+          apiFetch<UnverifiedCaseItem[]>('/cases/unverified').catch(() => []),
           apiFetch<ResponsibilityRequest[]>('/responsibility/mine').catch(() => []),
         ]);
         setAllCases(pub);
+        setUnverifiedCases(unver);
         setMyRequests(reqs);
+
+        const bundles: Record<string, TrackBundle> = {};
+        await Promise.all(
+          mine.map(async (c) => {
+            const [confirmations, attendance, foodPledges] = await Promise.all([
+              apiFetch<CaseConfirmation[]>(`/cases/${c.case_code}/confirmations`).catch(() => []),
+              apiFetch<AttendanceRecord[]>(`/cases/${c.case_code}/attendance`).catch(() => []),
+              apiFetch<FoodPledge[]>(`/cases/${c.case_code}/food-pledges`).catch(() => []),
+            ]);
+            bundles[c.case_code] = { confirmations, attendance, foodPledges };
+          })
+        );
+        setTrackBundles(bundles);
       } else {
         setAllCases(mine);
+        setUnverifiedCases([]);
         setMyRequests([]);
+        setTrackBundles({});
       }
 
       if (user.role === 'supporter' && user.status === 'verified') {
@@ -364,51 +427,84 @@ export function DashboardPage() {
     }
   };
 
-  const navItems: { key: TabKey; label: string; icon: React.ReactNode }[] = [
-    {
-      key: 'overview',
-      label: lang === 'bn' ? 'একনজরে' : 'Overview',
-      icon: <LayoutDashboard className="w-5 h-5 shrink-0" />,
-    },
-    ...(user.role !== 'family'
+  const latestRequestsByCase = useMemo(() => {
+    const seen = new Set<string>();
+    const latest: ResponsibilityRequest[] = [];
+    for (const r of myRequests) {
+      const key = r.case_code || r.case_id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      latest.push(r);
+    }
+    return latest;
+  }, [myRequests]);
+
+  const cancelRequest = async (caseCode: string) => {
+    try {
+      await apiFetch(`/cases/${caseCode}/responsibility/cancel`, { method: 'POST' });
+      await loadData(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to cancel request');
+    }
+  };
+
+  const navItems: { key: TabKey; label: string; icon: React.ReactNode }[] =
+    user.role === 'supporter'
       ? [
           {
-            key: 'cases' as TabKey,
-            label: lang === 'bn' ? 'সকল কেস' : 'Cases',
+            key: 'verified',
+            label: lang === 'bn' ? 'যাচাইকৃত' : 'Verified',
+            icon: <CheckCircle2 className="w-5 h-5 shrink-0" />,
+          },
+          {
+            key: 'unverified',
+            label: lang === 'bn' ? 'অযাচাইকৃত' : 'Unverified',
+            icon: <Clock className="w-5 h-5 shrink-0" />,
+          },
+          {
+            key: 'track',
+            label: lang === 'bn' ? 'খোঁজখবর' : 'Track',
+            icon: <Briefcase className="w-5 h-5 shrink-0" />,
+          },
+          {
+            key: 'requests',
+            label: lang === 'bn' ? 'আমার অনুরোধ' : 'My requests',
             icon: <FolderKanban className="w-5 h-5 shrink-0" />,
           },
-        ]
-      : []),
-    ...(user.role !== 'supporter'
-      ? [
           {
-            key: 'apply' as TabKey,
+            key: 'notifications',
+            label:
+              lang === 'bn'
+                ? `নোটিফিকেশন${unreadCount ? ` (${unreadCount})` : ''}`
+                : `Notifications${unreadCount ? ` (${unreadCount})` : ''}`,
+            icon: <Bell className="w-5 h-5 shrink-0" />,
+          },
+        ]
+      : [
+          {
+            key: 'overview',
+            label: lang === 'bn' ? 'একনজরে' : 'Overview',
+            icon: <LayoutDashboard className="w-5 h-5 shrink-0" />,
+          },
+          {
+            key: 'apply',
             label: lang === 'bn' ? 'আবেদন/রিপোর্ট' : 'Apply/Report',
             icon: <FilePlus2 className="w-5 h-5 shrink-0" />,
           },
-        ]
-      : []),
-    {
-      key: 'work',
-      label:
-        user.role === 'family'
-          ? lang === 'bn'
-            ? 'আমার আবেদন'
-            : 'My application'
-          : lang === 'bn'
-          ? 'আমার কাজ'
-          : 'My Work',
-      icon: <Briefcase className="w-5 h-5 shrink-0" />,
-    },
-    {
-      key: 'notifications',
-      label:
-        lang === 'bn'
-          ? `নোটিফিকেশন${unreadCount ? ` (${unreadCount})` : ''}`
-          : `Notifications${unreadCount ? ` (${unreadCount})` : ''}`,
-      icon: <Bell className="w-5 h-5 shrink-0" />,
-    },
-  ];
+          {
+            key: 'work',
+            label: lang === 'bn' ? 'আমার আবেদন' : 'My application',
+            icon: <Briefcase className="w-5 h-5 shrink-0" />,
+          },
+          {
+            key: 'notifications',
+            label:
+              lang === 'bn'
+                ? `নোটিফিকেশন${unreadCount ? ` (${unreadCount})` : ''}`
+                : `Notifications${unreadCount ? ` (${unreadCount})` : ''}`,
+            icon: <Bell className="w-5 h-5 shrink-0" />,
+          },
+        ];
 
   return (
     <div className="py-8 pb-24 md:pb-10 space-y-6">
@@ -461,6 +557,251 @@ export function DashboardPage() {
       {/* Main Panel */}
       <div className="w-full space-y-6">
         {error && <ErrorState message={error} onRetry={loadData} />}
+
+        {/* SUPPORTER TAB: VERIFIED */}
+        {user.role === 'supporter' && tab === 'verified' && (
+          <section className="space-y-6">
+            <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h1 className="text-xl font-bold">
+                  {lang === 'bn' ? 'যাচাইকৃত শিশু (কেউ নেয়নি)' : 'Verified children needing support'}
+                </h1>
+                <p className="text-xs text-muted mt-1">
+                  {lang === 'bn'
+                    ? 'এখানে দায়িত্ব নিতে বা উপকরণ/খাদ্য সহায়তার প্রতিশ্রুতি দিতে পারবেন।'
+                    : 'Verified cases with no responsible supporter yet. Open a case to pledge or request responsibility.'}
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-full text-xs font-semibold bg-soft text-primary self-start sm:self-center">
+                {supporterNeedingSupport.length} {lang === 'bn' ? 'টি কেস' : 'cases'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
+              <input
+                type="search"
+                value={supSearch}
+                onChange={(e) => setSupSearch(e.target.value)}
+                placeholder={
+                  lang === 'bn'
+                    ? 'কেস কোড, শ্রেণি বা বাধা খুঁজুন...'
+                    : 'Search by case code, class, barrier...'
+                }
+                className="touch-target px-3.5 py-2 rounded-[10px] border border-border bg-bg text-sm"
+              />
+              <select
+                value={supDistrict}
+                onChange={(e) => setSupDistrict(e.target.value)}
+                className="touch-target px-3.5 py-2 rounded-[10px] border border-border bg-bg text-sm"
+              >
+                <option value="">{lang === 'bn' ? 'সব জেলা' : 'All districts'}</option>
+                {lookups?.districts.map((d) => (
+                  <option key={d.code} value={d.code}>
+                    {lang === 'bn' ? d.name_bn : d.name_en}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {loading ? (
+              <DashboardSkeleton />
+            ) : supporterNeedingSupport.length === 0 ? (
+              <FriendlyEmpty
+                message={
+                  lang === 'bn'
+                    ? 'এই মুহূর্তে কোনো যাচাইকৃত কেস বাকি নেই।'
+                    : 'No verified cases without a supporter match your filter.'
+                }
+                buttonLabel={lang === 'bn' ? 'ফিল্টার মুছুন' : 'Clear filters'}
+                onAction={() => {
+                  setSupSearch('');
+                  setSupDistrict('');
+                }}
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {supporterNeedingSupport.map((c) => (
+                  <DashboardCaseCard key={c.id} item={c} />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* SUPPORTER TAB: UNVERIFIED (read-only: case_code, district, class, barrier only) */}
+        {user.role === 'supporter' && tab === 'unverified' && (
+          <section className="space-y-6">
+            <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
+              <h1 className="text-xl font-bold">
+                {lang === 'bn' ? 'অযাচাইকৃত আবেদন (শুধু দেখা)' : 'Unverified applications (view only)'}
+              </h1>
+              <p className="text-xs text-muted mt-1">
+                {lang === 'bn'
+                  ? 'অ্যাডমিনের যাচাই বাকি। নিরাপত্তার জন্য এখানে শুধু কেস কোড, জেলা, শ্রেণি ও বাধা দেখানো হয়।'
+                  : 'Waiting for admin verification. Only case code, district, class, and barrier are shown; no actions are allowed.'}
+              </p>
+            </div>
+
+            {loading ? (
+              <DashboardSkeleton />
+            ) : unverifiedCases.length === 0 ? (
+              <div className="p-8 rounded-2xl border border-border bg-card text-center text-sm text-muted">
+                {lang === 'bn' ? 'কোনো অযাচাইকৃত আবেদন নেই।' : 'No unverified applications right now.'}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {unverifiedCases.map((c) => (
+                  <article
+                    key={c.id}
+                    className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-sm font-semibold text-primary">
+                        {c.case_code}
+                      </span>
+                      <StatusBadge status="submitted" />
+                    </div>
+                    <p className="text-sm font-medium text-text">
+                      {districtLabel(c.district)} • {c.target_class}
+                    </p>
+                    <p className="text-xs text-muted">{barrierLabel(c.primary_barrier)}</p>
+                    <p className="text-[11px] text-muted pt-1 border-t border-border">
+                      {lang === 'bn' ? 'অ্যাডমিনের যাচাই বাকি' : 'Awaiting admin verification'}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* SUPPORTER TAB: TRACK (my approved children) */}
+        {user.role === 'supporter' && tab === 'track' && (
+          <section className="space-y-6">
+            <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
+              <h1 className="text-xl font-bold">
+                {lang === 'bn' ? 'খোঁজখবর — আমার অনুমোদিত শিশু' : 'Track — My Approved Children'}
+              </h1>
+              <p className="text-xs text-muted mt-1">
+                {lang === 'bn'
+                  ? 'ভর্তি, ফি রসিদ, মাসিক উপস্থিতি ও খাবার সরবরাহ এখান থেকে পরিচালনা করুন।'
+                  : 'Manage admission proof, fee receipt, monthly attendance, and food delivery status.'}
+              </p>
+            </div>
+
+            {loading ? (
+              <DashboardSkeleton />
+            ) : myCases.length === 0 ? (
+              <FriendlyEmpty
+                message={
+                  lang === 'bn'
+                    ? 'আপনার এখনো কোনো অনুমোদিত শিশু নেই।'
+                    : 'You do not have any approved children yet.'
+                }
+                buttonLabel={lang === 'bn' ? 'যাচাইকৃত কেস দেখুন' : 'Browse Verified cases'}
+                onAction={() => selectTab('verified')}
+              />
+            ) : (
+              <div className="space-y-6">
+                {myCases.map((c) => (
+                  <SupporterTrackCard
+                    key={c.id}
+                    item={c}
+                    bundle={trackBundles[c.case_code]}
+                    onReload={() => loadData(true)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* SUPPORTER TAB: MY REQUESTS (latest status per case + cancel) */}
+        {user.role === 'supporter' && tab === 'requests' && (
+          <section className="space-y-6">
+            <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
+              <h1 className="text-xl font-bold">
+                {lang === 'bn' ? 'আমার দায়িত্বের অনুরোধ' : 'My Responsibility Requests'}
+              </h1>
+              <p className="text-xs text-muted mt-1">
+                {lang === 'bn'
+                  ? 'প্রতিটি কেসের সর্বশেষ অনুরোধের অবস্থা। অপেক্ষমাণ অনুরোধ বাতিল করা যাবে।'
+                  : 'Latest status per case. Pending requests can be cancelled.'}
+              </p>
+            </div>
+
+            {loading ? (
+              <DashboardSkeleton />
+            ) : latestRequestsByCase.length === 0 ? (
+              <FriendlyEmpty
+                message={
+                  lang === 'bn'
+                    ? 'আপনি এখনো কোনো দায়িত্বের অনুরোধ পাঠাননি।'
+                    : 'No responsibility requests submitted yet.'
+                }
+                buttonLabel={lang === 'bn' ? 'যাচাইকৃত কেস দেখুন' : 'Browse Verified cases'}
+                onAction={() => selectTab('verified')}
+              />
+            ) : (
+              <div className="space-y-3">
+                {latestRequestsByCase.map((req) => (
+                  <div
+                    key={req.id}
+                    className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-mono text-sm font-bold text-primary">
+                          {req.case_code || req.case_id}
+                        </span>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${
+                            req.status === 'approved'
+                              ? 'bg-soft text-primary'
+                              : req.status === 'rejected'
+                              ? 'bg-[#FDECEC] text-[#8F2424]'
+                              : req.status === 'cancelled'
+                              ? 'bg-bg text-muted border border-border'
+                              : 'bg-[#FFF5EB] text-[#9A4B16]'
+                          }`}
+                        >
+                          {req.status}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted">
+                        {req.support_type} • {req.duration_months} months
+                        {req.monthly_cost ? ` • ৳${Number(req.monthly_cost).toLocaleString()}/mo` : ''}
+                      </p>
+                      {req.decision_reason && (
+                        <p className="text-xs text-muted">{req.decision_reason}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {req.status === 'pending' && req.case_code && (
+                        <button
+                          type="button"
+                          onClick={() => void cancelRequest(req.case_code!)}
+                          className="touch-target px-3.5 py-2 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
+                        >
+                          {lang === 'bn' ? 'বাতিল করুন' : 'Cancel'}
+                        </button>
+                      )}
+                      {req.status === 'approved' && req.case_code && (
+                        <button
+                          type="button"
+                          onClick={() => selectTab('track')}
+                          className="touch-target px-3.5 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                        >
+                          {lang === 'bn' ? 'খোঁজখবর দেখুন' : 'Open in Track'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* TAB: OVERVIEW */}
         {tab === 'overview' && (

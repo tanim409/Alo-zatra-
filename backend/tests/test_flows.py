@@ -245,8 +245,8 @@ def test_flow_6_supporter_proofs_and_admin_approval(client: TestClient):
     supporter_h = _login(client, "supporter@test.org")
     admin_h = _login(client, "admin@test.org")
 
-    # Find an accepted case and submit admission proof as approved responsible supporter
-    accepted = next(c for c in client.get("/cases", headers=supporter_h).json() if c["status"] == "accepted")
+    # Find an accepted case in supporter's Track and submit admission proof as approved responsible supporter
+    accepted = next(c for c in client.get("/cases/mine", headers=supporter_h).json() if c["status"] == "accepted")
     code = accepted["case_code"]
 
     adm = client.post(
@@ -300,7 +300,7 @@ def test_flow_7_question_report_and_transfer_end_to_end(client: TestClient):
     supporter_h = _login(client, "supporter@test.org")
     admin_h = _login(client, "admin@test.org")
 
-    c = next(c for c in client.get("/cases", headers=supporter_h).json() if c["status"] == "admitted")
+    c = next(c for c in client.get("/cases/mine", headers=supporter_h).json() if c["status"] == "admitted")
     code = c["case_code"]
 
     # Question & reply
@@ -392,7 +392,7 @@ def test_unverified_case_hidden_from_supporter_until_verified(client: TestClient
             json={"need_id": need_id, "amount": 500},
             headers=supporter_h,
         ).status_code
-        == 400
+        == 403
     )
     assert (
         client.post(
@@ -407,7 +407,7 @@ def test_unverified_case_hidden_from_supporter_until_verified(client: TestClient
             },
             headers=supporter_h,
         ).status_code
-        == 400
+        == 403
     )
 
     # Family still sees own unverified case

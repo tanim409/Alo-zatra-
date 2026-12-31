@@ -53,6 +53,14 @@ def list_my_cases(
     ]
 
 
+@router.get("/cases/unverified")
+def list_unverified_cases(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return case_service.list_unverified_minimal(db, user)
+
+
 @router.get("/cases/queue")
 def list_verification_queue(
     user: User = Depends(get_current_user),

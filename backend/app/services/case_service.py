@@ -318,8 +318,14 @@ def get_case_by_code(
     if enforce_visibility:
         is_admin = viewer is not None and viewer.role == "admin"
         is_owner = viewer is not None and case.submitted_by_id == viewer.id
+        is_resp = viewer is not None and case.responsible_supporter_id == viewer.id
         if viewer is not None and viewer.role == "family" and not is_owner:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+        if viewer is not None and viewer.role == "supporter":
+            if case.status not in PUBLIC_VISIBLE_STATUSES and not is_owner:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+            if case.responsible_supporter_id is not None and not is_resp and not is_owner:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
         if case.status not in PUBLIC_VISIBLE_STATUSES and not (is_admin or is_owner):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
     return case
@@ -375,6 +381,11 @@ def list_cases(
             stmt = stmt.where(ChildCase.status.in_(PUBLIC_VISIBLE_STATUSES))
         elif viewer.role == "family":
             stmt = stmt.where(ChildCase.submitted_by_id == viewer.id)
+        elif viewer.role == "supporter":
+            stmt = stmt.where(
+                ChildCase.status == "verified",
+                ChildCase.responsible_supporter_id.is_(None),
+            )
         elif viewer.role != "admin":
             stmt = stmt.where(ChildCase.status.in_(PUBLIC_VISIBLE_STATUSES))
 
@@ -386,6 +397,27 @@ def list_cases(
         stmt = stmt.where(ChildCase.status == status_filter)
 
     return list(db.scalars(stmt).unique().all())
+
+
+def list_unverified_minimal(db: Session, user: User) -> list[dict]:
+    if user.role not in ("supporter", "admin"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+    rows = db.scalars(
+        select(ChildCase)
+        .where(ChildCase.status == "submitted")
+        .order_by(ChildCase.created_at.desc())
+    ).all()
+    return [
+        {
+            "id": str(c.id),
+            "case_code": c.case_code,
+            "status": c.status,
+            "district": c.district,
+            "target_class": c.target_class,
+            "primary_barrier": c.primary_barrier,
+        }
+        for c in rows
+    ]
 
 
 def list_verification_queue(db: Session, user: User) -> list[ChildCase]:
@@ -485,6 +517,11 @@ def request_responsibility(
             detail="Privacy consent is required before submitting a responsibility request",
         )
     case = get_case_by_code(db, case_code)
+    if case.status == "submitted" and user.role == "supporter":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Actions are not allowed on unverified cases",
+        )
     if case.status != "verified":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

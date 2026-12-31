@@ -323,8 +323,8 @@ def test_status_transitions_over_pledge_and_attendance_alert(client: TestClient)
     supporter2_headers = _login(client, "supporter2@test.org")
     admin_headers = _login(client, "admin@test.org")
 
-    # Find the accepted case from previous test
-    accepted_cases = [c for c in client.get("/cases", headers=supporter_headers).json() if c["status"] == "accepted"]
+    # Find the accepted case from previous test in supporter's Track (/cases/mine)
+    accepted_cases = [c for c in client.get("/cases/mine", headers=supporter_headers).json() if c["status"] == "accepted"]
     assert len(accepted_cases) >= 1
     case = accepted_cases[0]
     case_code = case["case_code"]
@@ -637,3 +637,112 @@ def test_family_cannot_list_or_open_other_family_case(client: TestClient):
     # Family 2 CAN see and open its own case
     assert any(c["case_code"] == fam2_code for c in client.get("/cases", headers=family2_h).json())
     assert client.get(f"/cases/{fam2_code}", headers=family2_h).status_code == 200
+
+
+def test_supporter_tabs_unverified_isolation_and_auto_move_to_track(client: TestClient):
+    fam_h = _login(client, "family@test.org")
+    sup1_h = _login(client, "supporter@test.org")
+    sup2_h = _login(client, "supporter2@test.org")
+    admin_h = _login(client, "admin@test.org")
+
+    # Family submits a case with a story and child_working need
+    created = client.post(
+        "/cases",
+        json={
+            "child_name": "Track Kid",
+            "age": 10,
+            "gender": "boy",
+            "district": "bogura",
+            "upazila": "Sherpur",
+            "guardian_phone": "+8801755000999",
+            "target_class": "Class 4",
+            "primary_barrier": "child_working",
+            "barriers": ["child_working"],
+            "story": "Private story text that must not appear in unverified",
+            "has_birth_certificate": False,
+            "needs": [{"need_type": "books", "amount_required": 1000}],
+        },
+        headers=fam_h,
+    ).json()
+    code = created["case_code"]
+    need_id = created["needs"][0]["id"]
+
+    # 1. Unverified tab returns only minimal fields (no story, no needs, no child_name)
+    unver_list = client.get("/cases/unverified", headers=sup1_h).json()
+    unver_item = next(c for c in unver_list if c["case_code"] == code)
+    assert set(unver_item.keys()) == {"id", "case_code", "status", "district", "target_class", "primary_barrier"}
+    assert "story" not in unver_item
+
+    # 2. Actions on unverified case return 403 for supporter
+    assert (
+        client.post(
+            f"/cases/{code}/pledges",
+            json={"need_id": need_id, "amount": 200},
+            headers=sup1_h,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/cases/{code}/food-pledges",
+            json={"items_description": "Rice", "months_count": 3},
+            headers=sup1_h,
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/cases/{code}/responsibility",
+            json={
+                "full_name": "Sup 1",
+                "phone": "+8801800000111",
+                "occupation_or_org": "NGO",
+                "support_type": "full",
+                "duration_months": 6,
+                "privacy_consent": True,
+            },
+            headers=sup1_h,
+        ).status_code
+        == 403
+    )
+
+    # 3. Admin verifies -> appears in Verified (/cases) for both supporters
+    assert (
+        client.post(
+            f"/cases/{code}/verify",
+            json={"decision": "verify", "note": "Verified", "story_pii_checked": True},
+            headers=admin_h,
+        ).status_code
+        == 200
+    )
+    assert any(c["case_code"] == code for c in client.get("/cases", headers=sup1_h).json())
+    assert any(c["case_code"] == code for c in client.get("/cases", headers=sup2_h).json())
+
+    # 4. Supporter 1 requests & Admin approves -> moves to Supporter 1 Track (/cases/mine),
+    # disappears from Verified (/cases) for everyone, and Supporter 2 gets 404 on direct link
+    req = client.post(
+        f"/cases/{code}/responsibility",
+        json={
+            "full_name": "Sup 1",
+            "phone": "+8801800000111",
+            "occupation_or_org": "NGO",
+            "support_type": "full",
+            "duration_months": 6,
+            "privacy_consent": True,
+        },
+        headers=sup1_h,
+    ).json()
+    assert (
+        client.post(
+            f"/admin/responsibility-requests/{req['id']}/review",
+            json={"decision": "approve"},
+            headers=admin_h,
+        ).status_code
+        == 200
+    )
+
+    assert all(c["case_code"] != code for c in client.get("/cases", headers=sup1_h).json())
+    assert all(c["case_code"] != code for c in client.get("/cases", headers=sup2_h).json())
+    assert any(c["case_code"] == code for c in client.get("/cases/mine", headers=sup1_h).json())
+    assert client.get(f"/cases/{code}", headers=sup2_h).status_code == 404
+    assert client.get(f"/cases/{code}", headers=sup1_h).status_code == 200
