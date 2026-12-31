@@ -177,16 +177,26 @@ export function Layout({ children }: { children: React.ReactNode }) {
             )}
 
             {user ? (
-              <button
-                type="button"
-                onClick={() => {
-                  logout();
-                  navigate('/');
-                }}
-                className="hidden sm:inline-flex touch-target items-center px-3.5 py-2 rounded-[10px] border border-border bg-card text-sm font-medium hover:bg-soft hover:text-primary transition"
-              >
-                {t.navLogout}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    navigate('/');
+                  }}
+                  className="hidden sm:inline-flex touch-target items-center px-3.5 py-2 rounded-[10px] border border-border bg-card text-sm font-medium hover:bg-soft hover:text-primary transition"
+                >
+                  {t.navLogout}
+                </button>
+                {user.role === 'admin' && (
+                  <Link
+                    to="/dashboard?tab=admin"
+                    className="hidden sm:inline-flex touch-target items-center px-3.5 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover transition"
+                  >
+                    Admin
+                  </Link>
+                )}
+              </>
             ) : (
               <Link
                 to="/login"
