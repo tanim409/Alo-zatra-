@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, Loader2, Volume2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -126,12 +126,8 @@ export function EasyApplyForm({ onSuccess }: { onSuccess?: () => void }) {
     );
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (step < 4) {
-      handleNext();
-      return;
-    }
+  const submitForm = async () => {
+    if (step !== 4) return;
     setServerError(null);
     if (!validateStep(4)) return;
     setSubmitting(true);
@@ -267,7 +263,10 @@ export function EasyApplyForm({ onSuccess }: { onSuccess?: () => void }) {
 
   return (
     <form
-      onSubmit={handleSubmit}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (step < 4) handleNext();
+      }}
       noValidate
       className="max-w-2xl p-6 sm:p-8 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-6"
     >
@@ -724,7 +723,8 @@ export function EasyApplyForm({ onSuccess }: { onSuccess?: () => void }) {
         ) : (
           <button
             key="submit-app-btn"
-            type="submit"
+            type="button"
+            onClick={() => void submitForm()}
             disabled={submitting}
             className="touch-target inline-flex items-center gap-2 px-6 py-2.5 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
           >
