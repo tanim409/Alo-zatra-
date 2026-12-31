@@ -182,6 +182,7 @@ export interface CaseTransfer {
   from_supporter_id?: string | null;
   to_supporter_id?: string | null;
   reason: string;
+  expected_date?: string | null;
   status: 'pending' | 'approved' | 'rejected';
   approved_at?: string | null;
   created_at: string;

@@ -122,14 +122,41 @@ def create_transfer(
     db: Session, user: User, case_code: str, req: TransferCreateRequest
 ) -> CaseTransfer:
     case = get_case_by_code(db, case_code)
+    is_approved_supporter = (
+        case.responsible_supporter_id == user.id
+        and case.responsibility_status == "approved"
+    )
+    is_linked_school = (
+        user.role == "school"
+        and user.status == "verified"
+        and case.linked_school_id == user.id
+    )
     allowed = (
         user.role == "admin"
         or case.submitted_by_id == user.id
-        or case.responsible_supporter_id == user.id
-        or case.linked_school_id == user.id
+        or is_approved_supporter
+        or is_linked_school
     )
     if not allowed:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+
+    if req.to_district == case.district:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="New district must be different from the current district",
+        )
+
+    existing_pending = db.scalar(
+        select(CaseTransfer).where(
+            CaseTransfer.case_id == case.id,
+            CaseTransfer.status == "pending",
+        )
+    )
+    if existing_pending:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A pending transfer request already exists for this case",
+        )
 
     transfer = CaseTransfer(
         case_id=case.id,
@@ -141,10 +168,18 @@ def create_transfer(
         from_supporter_id=case.responsible_supporter_id,
         to_supporter_id=req.to_supporter_id,
         reason=req.reason,
+        expected_date=req.expected_date,
         status="pending",
     )
     db.add(transfer)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A pending transfer request already exists for this case",
+        )
     db.refresh(transfer)
     return transfer
 

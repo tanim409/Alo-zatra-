@@ -49,6 +49,7 @@ class TransferCreateRequest(BaseModel):
     to_school_id: uuid.UUID | None = None
     to_supporter_id: uuid.UUID | None = None
     reason: str = Field(min_length=3, max_length=500)
+    expected_date: str | None = Field(default=None, max_length=20)
 
 
 class TransferReviewRequest(BaseModel):
@@ -66,6 +67,7 @@ class TransferOut(BaseModel):
     from_supporter_id: uuid.UUID | None = None
     to_supporter_id: uuid.UUID | None = None
     reason: str
+    expected_date: str | None = None
     status: str
     approved_at: datetime | None = None
     created_at: datetime

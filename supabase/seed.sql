@@ -240,8 +240,9 @@ INSERT INTO food_deliveries (id, pledge_id, month_number, month_label, status, d
   ('ffffffff-ffff-ffff-ffff-fffffffffff3', 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1', 3, '2026-04', 'pending', NULL, NULL)
 ON CONFLICT (id) DO NOTHING;
 
--- 10. Attendance Records for Case 4 (including one low-attendance < 75% month!)
+-- 10. Attendance Records for Case 4 (3 months, including one low-attendance < 75% month!)
 INSERT INTO attendance_records (id, case_id, school_id, month, days_open, days_present, percentage, alert_triggered, created_at) VALUES
+  ('12121212-1212-1212-1212-121212121210', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', '33333333-3333-3333-3333-333333333333', '2026-01', 23, 21, 91.30, false, NOW() - INTERVAL '45 days'),
   ('12121212-1212-1212-1212-121212121211', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', '33333333-3333-3333-3333-333333333333', '2026-02', 22, 19, 86.36, false, NOW() - INTERVAL '20 days'),
   ('12121212-1212-1212-1212-121212121212', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', '33333333-3333-3333-3333-333333333333', '2026-03', 20, 12, 60.00, true, NOW() - INTERVAL '1 day')
 ON CONFLICT (case_id, month) DO NOTHING;

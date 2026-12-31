@@ -381,6 +381,7 @@ class CaseTransfer(Base):
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
     reason: Mapped[str] = mapped_column(Text, nullable=False)
+    expected_date: Mapped[str | None] = mapped_column(String(20), nullable=True)
     status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="pending"
     )  # pending, approved, rejected
@@ -390,6 +391,15 @@ class CaseTransfer(Base):
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_case_transfers_one_pending_per_case",
+            "case_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
     )
 
 

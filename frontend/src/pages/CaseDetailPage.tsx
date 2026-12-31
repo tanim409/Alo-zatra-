@@ -66,6 +66,8 @@ export function CaseDetailPage() {
   const [attPresent, setAttPresent] = useState('20');
   const [transferDistrict, setTransferDistrict] = useState('chattogram');
   const [transferReason, setTransferReason] = useState('');
+  const [transferExpectedDate, setTransferExpectedDate] = useState('');
+  const [showTransferModal, setShowTransferModal] = useState(false);
 
   const loadAll = async () => {
     if (!code) return;
@@ -1302,126 +1304,112 @@ export function CaseDetailPage() {
         </section>
       )}
 
-      {/* F11: Attendance Follow-up (Chart + Text Table + Entry Form) */}
+      {/* F11: Attendance Follow-up */}
       <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
         <h2 className="text-lg font-bold">Monthly Attendance Follow-up</h2>
         {attendance.length === 0 ? (
-          <p className="text-sm text-muted">No monthly attendance records yet.</p>
+          <p className="text-sm text-muted">Attendance starts after admission</p>
         ) : (
-          <>
-            {/* Simple accessible bar chart */}
-            <div className="flex items-end gap-4 h-36 p-4 rounded-2xl border border-border bg-bg overflow-x-auto">
-              {attendance.map((rec) => {
-                const pct = Number(rec.percentage);
-                return (
-                  <div key={rec.id} className="flex flex-col items-center gap-1 min-w-[56px]">
-                    <span className="text-xs font-semibold">{pct}%</span>
-                    <div className="w-8 h-20 bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] rounded-md flex items-end overflow-hidden border border-border">
-                      <div
-                        className={`w-full ${
-                          rec.alert_triggered ? 'bg-accent' : 'bg-primary'
-                        }`}
-                        style={{ height: `${Math.min(100, pct)}%` }}
-                      />
+          <ul className="space-y-3">
+            {attendance.map((rec) => {
+              const pct = Number(rec.percentage);
+              const isLow = pct < 75 || rec.alert_triggered;
+              return (
+                <li
+                  key={rec.id}
+                  className="p-4 rounded-2xl border border-border bg-bg space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono font-semibold">{rec.month}</span>
+                      <span className="text-xs text-muted">
+                        {rec.days_present} / {rec.days_open} days
+                      </span>
                     </div>
-                    <span className="text-[11px] text-muted">{rec.month}</span>
+                    <div className="flex items-center gap-2.5">
+                      <span className="font-semibold text-sm">{pct.toFixed(0)}%</span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                          isLow
+                            ? 'bg-[#FFF3EC] text-[#9A4212] border-[#F6D3BE]'
+                            : 'bg-soft text-primary border-[#A5D3C4]'
+                        }`}
+                      >
+                        {isLow && <AlertTriangle className="w-3 h-3 shrink-0" />}
+                        <span>{isLow ? 'Needs follow-up' : 'Good'}</span>
+                      </span>
+                    </div>
                   </div>
-                );
-              })}
-            </div>
-
-            {/* Accessible text table */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-border text-muted">
-                    <th className="py-2 pr-4">Month</th>
-                    <th className="py-2 pr-4">Days Open</th>
-                    <th className="py-2 pr-4">Days Present</th>
-                    <th className="py-2 pr-4">Attendance %</th>
-                    <th className="py-2">Alert</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {attendance.map((rec) => (
-                    <tr key={rec.id} className="border-b border-border">
-                      <td className="py-2 pr-4 font-mono">{rec.month}</td>
-                      <td className="py-2 pr-4">{rec.days_open}</td>
-                      <td className="py-2 pr-4">{rec.days_present}</td>
-                      <td className="py-2 pr-4 font-semibold">{rec.percentage}%</td>
-                      <td className="py-2">
-                        {rec.alert_triggered ? (
-                          <span className="inline-flex items-center gap-1 text-xs text-[#8F2424] font-medium">
-                            <AlertTriangle className="w-3.5 h-3.5" /> Below 75%
-                          </span>
-                        ) : (
-                          'OK'
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
+                  <div className="w-full h-2.5 rounded-full bg-card border border-border overflow-hidden">
+                    <div
+                      className={`h-full transition-all ${isLow ? 'bg-accent' : 'bg-primary'}`}
+                      style={{ width: `${Math.min(100, pct)}%` }}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
 
-        {(user?.role === 'school' || user?.role === 'admin') && (
-          <div className="p-4 rounded-2xl border border-border bg-bg space-y-3">
-            <h3 className="text-sm font-bold">Enter Monthly Attendance</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <input
-                type="text"
-                value={attMonth}
-                onChange={(e) => setAttMonth(e.target.value)}
-                placeholder="YYYY-MM"
-                className="touch-target px-3 py-2 rounded-2xl border border-border text-sm"
-              />
-              <input
-                type="number"
-                min={1}
-                max={31}
-                value={attOpen}
-                onChange={(e) => setAttOpen(e.target.value)}
-                placeholder="Days open"
-                className="touch-target px-3 py-2 rounded-2xl border border-border text-sm"
-              />
-              <input
-                type="number"
-                min={0}
-                max={31}
-                value={attPresent}
-                onChange={(e) => setAttPresent(e.target.value)}
-                placeholder="Days present"
-                className="touch-target px-3 py-2 rounded-2xl border border-border text-sm"
-              />
+        {user?.role === 'school' &&
+          user.status === 'verified' &&
+          item.linked_school_id === user.id && (
+            <div className="p-4 rounded-2xl border border-border bg-bg space-y-3">
+              <h3 className="text-sm font-bold">Enter Monthly Attendance</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  value={attMonth}
+                  onChange={(e) => setAttMonth(e.target.value)}
+                  placeholder="YYYY-MM"
+                  className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={attOpen}
+                  onChange={(e) => setAttOpen(e.target.value)}
+                  placeholder="Days open"
+                  className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  max={31}
+                  value={attPresent}
+                  onChange={(e) => setAttPresent(e.target.value)}
+                  placeholder="Days present"
+                  className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={busyKey !== null}
+                onClick={() =>
+                  void runAction(
+                    'save-att',
+                    async () => {
+                      await apiFetch(`/cases/${item.case_code}/attendance`, {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          month: attMonth,
+                          days_open: Number(attOpen),
+                          days_present: Number(attPresent),
+                        }),
+                      });
+                    },
+                    'Attendance recorded.'
+                  )
+                }
+                className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
+              >
+                {busyKey === 'save-att' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{busyKey === 'save-att' ? 'Saving...' : 'Save Attendance'}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              disabled={busyKey !== null}
-              onClick={() =>
-                void runAction(
-                  'save-att',
-                  async () => {
-                    await apiFetch(`/cases/${item.case_code}/attendance`, {
-                      method: 'POST',
-                      body: JSON.stringify({
-                        month: attMonth,
-                        days_open: Number(attOpen),
-                        days_present: Number(attPresent),
-                      }),
-                    });
-                  },
-                  'Attendance recorded.'
-                )
-              }
-              className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
-            >
-              {busyKey === 'save-att' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>{busyKey === 'save-att' ? 'Saving...' : 'Save Attendance'}</span>
-            </button>
-          </div>
-        )}
+          )}
       </section>
 
       {/* F6: Status Timeline */}
@@ -1445,119 +1433,220 @@ export function CaseDetailPage() {
         </section>
       )}
 
-      {/* F10: Education Passport Transfer */}
-      {user && (
-        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
-          <h2 className="text-lg font-bold">Education Passport (Transfers)</h2>
-          {transfers.length > 0 && (
-            <ul className="space-y-2 text-sm">
-              {transfers.map((tr) => (
-                <li
-                  key={tr.id}
-                  className="p-3 rounded-2xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                >
-                  <div>
-                    <p className="font-medium">
-                      {districtLabel(tr.from_district)} → {districtLabel(tr.to_district)} ({tr.status})
-                    </p>
-                    <p className="text-xs text-muted">{tr.reason}</p>
-                  </div>
-                  {user.role === 'admin' && tr.status === 'pending' && (
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        disabled={busyKey !== null}
-                        onClick={() =>
-                          void runAction(
-                            `tr-app-${tr.id}`,
-                            async () => {
-                              await apiFetch(`/admin/transfers/${tr.id}/review`, {
-                                method: 'POST',
-                                body: JSON.stringify({ decision: 'approve' }),
-                              });
-                            },
-                            'Transfer approved.'
-                          )
-                        }
-                        className="px-3 py-1.5 rounded-[10px] bg-primary text-white text-xs hover:bg-primary-hover disabled:opacity-60 transition"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyKey !== null}
-                        onClick={() =>
-                          void runAction(
-                            `tr-rej-${tr.id}`,
-                            async () => {
-                              await apiFetch(`/admin/transfers/${tr.id}/review`, {
-                                method: 'POST',
-                                body: JSON.stringify({ decision: 'reject' }),
-                              });
-                            },
-                            'Transfer rejected.'
-                          )
-                        }
-                        className="px-3 py-1.5 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs hover:bg-[#FDECEC] disabled:opacity-60 transition"
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
+      {/* F10: Moving to a new area? (Transfer) */}
+      {user && (() => {
+        const hasPendingTransfer = transfers.some((tr) => tr.status === 'pending');
+        const isFamilyOwner =
+          user.role === 'family' && item.visibility_level === 'approved_identity';
+        const isApprovedSupporter =
+          user.role === 'supporter' &&
+          user.status === 'verified' &&
+          item.responsible_supporter_id === user.id;
+        const isLinkedSchool =
+          user.role === 'school' &&
+          user.status === 'verified' &&
+          item.linked_school_id === user.id;
+        const canRequestTransfer =
+          !hasPendingTransfer &&
+          (user.role === 'admin' || isFamilyOwner || isApprovedSupporter || isLinkedSchool);
+        const otherDistricts = (lookups?.districts ?? []).filter((d) => d.code !== item.district);
 
-          <div className="p-4 rounded-2xl border border-border bg-bg space-y-3">
-            <h3 className="text-sm font-bold">Request Transfer</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <select
-                value={transferDistrict}
-                onChange={(e) => setTransferDistrict(e.target.value)}
-                className="touch-target px-3 py-2 rounded-2xl border border-border text-sm"
+        return (
+          <>
+            <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-bold">Moving to a new area?</h2>
+                  <p className="text-xs text-muted">
+                    The case, history and support move with the child. Current district:{' '}
+                    <strong className="text-text">{districtLabel(item.district)}</strong>
+                  </p>
+                </div>
+                {canRequestTransfer && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (otherDistricts[0]) setTransferDistrict(otherDistricts[0].code);
+                      setShowTransferModal(true);
+                    }}
+                    className="touch-target px-4 py-2 rounded-[10px] border border-primary text-primary text-xs font-medium hover:bg-soft transition shrink-0"
+                  >
+                    Request transfer
+                  </button>
+                )}
+              </div>
+
+              {transfers.length > 0 && (
+                <ul className="space-y-2 text-sm">
+                  {transfers.map((tr) => (
+                    <li
+                      key={tr.id}
+                      className="p-3.5 rounded-2xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium">
+                            {districtLabel(tr.from_district)} → {districtLabel(tr.to_district)}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-medium border capitalize ${
+                              tr.status === 'approved'
+                                ? 'bg-soft text-primary border-[#A5D3C4]'
+                                : tr.status === 'rejected'
+                                ? 'bg-[#FDECEC] text-[#8F2424] border-[#F5C2C2]'
+                                : 'bg-[#FFF3EC] text-[#9A4212] border-[#F6D3BE]'
+                            }`}
+                          >
+                            {tr.status}
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted">
+                          {tr.reason}
+                          {tr.expected_date ? ` • Expected: ${tr.expected_date}` : ''}
+                        </p>
+                      </div>
+                      {user.role === 'admin' && tr.status === 'pending' && (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={busyKey !== null}
+                            onClick={() =>
+                              void runAction(
+                                `tr-app-${tr.id}`,
+                                async () => {
+                                  await apiFetch(`/admin/transfers/${tr.id}/review`, {
+                                    method: 'POST',
+                                    body: JSON.stringify({ decision: 'approve' }),
+                                  });
+                                },
+                                'Transfer approved.'
+                              )
+                            }
+                            className="px-3 py-1.5 rounded-[10px] bg-primary text-white text-xs hover:bg-primary-hover disabled:opacity-60 transition"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyKey !== null}
+                            onClick={() =>
+                              void runAction(
+                                `tr-rej-${tr.id}`,
+                                async () => {
+                                  await apiFetch(`/admin/transfers/${tr.id}/review`, {
+                                    method: 'POST',
+                                    body: JSON.stringify({ decision: 'reject' }),
+                                  });
+                                },
+                                'Transfer rejected.'
+                              )
+                            }
+                            className="px-3 py-1.5 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs hover:bg-[#FDECEC] disabled:opacity-60 transition"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {/* Request Transfer Modal */}
+            {showTransferModal && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Request transfer"
+                className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
               >
-                {lookups?.districts.map((d) => (
-                  <option key={d.code} value={d.code}>
-                    {lang === 'bn' ? d.name_bn : d.name_en}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                value={transferReason}
-                onChange={(e) => setTransferReason(e.target.value)}
-                placeholder="Reason for transfer"
-                className="touch-target px-3 py-2 rounded-2xl border border-border text-sm"
-              />
-            </div>
-            <button
-              type="button"
-              disabled={busyKey !== null}
-              onClick={() =>
-                void runAction(
-                  'req-transfer',
-                  async () => {
-                    await apiFetch(`/cases/${item.case_code}/transfers`, {
-                      method: 'POST',
-                      body: JSON.stringify({
-                        to_district: transferDistrict,
-                        reason: transferReason || 'Family relocation',
-                      }),
-                    });
-                    setTransferReason('');
-                  },
-                  'Transfer requested.'
-                )
-              }
-              className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] border border-primary text-primary text-xs font-medium hover:bg-soft disabled:opacity-60 transition"
-            >
-              {busyKey === 'req-transfer' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>{busyKey === 'req-transfer' ? 'Submitting...' : 'Submit Transfer Request'}</span>
-            </button>
-          </div>
-        </section>
-      )}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void runAction(
+                      'req-transfer',
+                      async () => {
+                        await apiFetch(`/cases/${item.case_code}/transfers`, {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            to_district: transferDistrict,
+                            reason: transferReason,
+                            expected_date: transferExpectedDate || null,
+                          }),
+                        });
+                        setTransferReason('');
+                        setTransferExpectedDate('');
+                        setShowTransferModal(false);
+                      },
+                      'Transfer requested.'
+                    );
+                  }}
+                  className="w-full max-w-md p-6 rounded-2xl border border-border bg-card shadow-xl space-y-4"
+                >
+                  <h3 className="text-lg font-bold">Request Transfer</h3>
+                  <p className="text-xs text-muted">
+                    Current district: <strong>{districtLabel(item.district)}</strong>
+                  </p>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">New district *</label>
+                    <select
+                      required
+                      value={transferDistrict}
+                      onChange={(e) => setTransferDistrict(e.target.value)}
+                      className="touch-target w-full px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
+                    >
+                      {otherDistricts.map((d) => (
+                        <option key={d.code} value={d.code}>
+                          {lang === 'bn' ? d.name_bn : d.name_en}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Reason *</label>
+                    <textarea
+                      rows={3}
+                      required
+                      minLength={3}
+                      placeholder="Why is the child moving to this district?"
+                      value={transferReason}
+                      onChange={(e) => setTransferReason(e.target.value)}
+                      className="w-full px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium mb-1">Expected move date</label>
+                    <input
+                      type="date"
+                      value={transferExpectedDate}
+                      onChange={(e) => setTransferExpectedDate(e.target.value)}
+                      className="touch-target w-full px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowTransferModal(false)}
+                      className="touch-target px-4 py-2 rounded-[10px] border border-border text-sm"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={busyKey !== null}
+                      className="touch-target inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
+                    >
+                      {busyKey === 'req-transfer' && <Loader2 className="w-4 h-4 animate-spin" />}
+                      <span>{busyKey === 'req-transfer' ? 'Submitting...' : 'Submit Request'}</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </>
+        );
+      })()}
 
       {/* Floating toast so action feedback is visible anywhere on the page */}
       {(actionMsg || actionErr) && (
