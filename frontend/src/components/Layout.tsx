@@ -83,7 +83,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 {t.navCases}
               </Link>
             )}
-            {user?.role !== 'admin' && (
+            {!user && (
               <a
                 href="/#how-it-works"
                 className="touch-target px-3 py-2 rounded-[10px] text-sm font-medium hover:bg-soft hover:text-primary transition inline-flex items-center"
@@ -253,7 +253,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 {t.navCases}
               </Link>
             )}
-            {user?.role !== 'admin' && (
+            {!user && (
               <a
                 href="/#how-it-works"
                 onClick={() => setMenuOpen(false)}
