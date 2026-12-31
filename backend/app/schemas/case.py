@@ -29,7 +29,7 @@ class CaseNeedOut(BaseModel):
     need_type: str
     description: str | None = None
     frequency: str = "one_time"
-    amount_required: Decimal
+    amount_required: Decimal | None = None
     amount_pledged: Decimal
 
     model_config = {"from_attributes": True}
@@ -62,6 +62,7 @@ class ActionTaskOut(BaseModel):
 
 class CaseCreateRequest(BaseModel):
     child_name: str = Field(min_length=2, max_length=160)
+    nickname: str | None = Field(default=None, max_length=80)
     age: int = Field(ge=3, le=18)
     gender: Literal["boy", "girl", "other"]
     district: str = Field(min_length=1, max_length=64)
@@ -89,6 +90,7 @@ class CaseCreateRequest(BaseModel):
 
 class CaseUpdateRequest(BaseModel):
     child_name: str | None = Field(default=None, min_length=2, max_length=160)
+    nickname: str | None = Field(default=None, max_length=80)
     age: int | None = Field(default=None, ge=3, le=18)
     district: str | None = Field(default=None, min_length=1, max_length=64)
     upazila: str | None = Field(default=None, min_length=1, max_length=120)
@@ -129,8 +131,9 @@ class CasePublicOut(BaseModel):
 
 
 class CaseVerifiedSupporterOut(CasePublicOut):
-    """Verified supporter before approval: above + area (upazila), barrier, story, timeline."""
+    """Verified supporter before approval: above + nickname/area (upazila), barrier, story, timeline."""
     visibility_level: Literal["verified_supporter"] = "verified_supporter"  # type: ignore[assignment]
+    nickname: str | None = None
     upazila: str
     current_situation: str | None = None
     daily_work_type: str | None = None

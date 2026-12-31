@@ -96,9 +96,7 @@ function DashboardCaseCard({ item }: { item: CaseItem }) {
   const { t, lang, districtLabel, barrierLabel } = useApp();
   const { user } = useAuth();
   const titleLabel = getCaseDisplayLabel(item, user?.role, lang, districtLabel);
-  const totalReq = item.needs.reduce((acc, n) => acc + Number(n.amount_required), 0);
   const totalPledged = item.needs.reduce((acc, n) => acc + Number(n.amount_pledged), 0);
-  const pct = totalReq > 0 ? Math.min(100, Math.round((totalPledged / totalReq) * 100)) : 0;
 
   return (
     <article className="flex flex-col justify-between p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] hover:border-primary/40 transition">
@@ -122,19 +120,11 @@ function DashboardCaseCard({ item }: { item: CaseItem }) {
           </p>
         </div>
 
-        {/* Funding progress bar */}
-        <div className="space-y-1.5 pt-1">
-          <div className="flex items-center justify-between text-xs text-muted">
-            <span>{totalReq > 0 ? `৳${totalPledged.toLocaleString()} / ৳${totalReq.toLocaleString()}` : 'No financial needs'}</span>
-            <span className="font-semibold text-primary">{pct}%</span>
-          </div>
-          <div className="w-full h-2 rounded-full bg-soft overflow-hidden">
-            <div
-              className="h-full bg-primary transition-all"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-        </div>
+        <p className="text-xs font-medium text-primary pt-1">
+          {lang === 'bn'
+            ? `মোট প্রতিশ্রুতি: ৳${totalPledged.toLocaleString()}`
+            : `Total pledged: ৳${totalPledged.toLocaleString()}`}
+        </p>
       </div>
 
       <Link

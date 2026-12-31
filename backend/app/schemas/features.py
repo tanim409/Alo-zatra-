@@ -131,7 +131,7 @@ class ConfirmationReviewRequest(BaseModel):
 
 class ItemPledgeCreateRequest(BaseModel):
     need_id: uuid.UUID
-    amount: int = Field(ge=1, le=10_000_000)
+    amount: int = Field(ge=1, le=100_000)
     months: int | None = Field(default=None, ge=1, le=24)
     note: str | None = Field(default=None, max_length=500)
 

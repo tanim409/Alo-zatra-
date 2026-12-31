@@ -14,6 +14,7 @@ export function EasyApplyForm({ onSuccess }: { onSuccess?: () => void }) {
 
   // Step 1: Child
   const [childName, setChildName] = useState('');
+  const [nickname, setNickname] = useState('');
   const [age, setAge] = useState('9');
   const [gender, setGender] = useState<'boy' | 'girl' | 'other'>('boy');
   const [hasBirthCert, setHasBirthCert] = useState(false);
@@ -136,6 +137,7 @@ export function EasyApplyForm({ onSuccess }: { onSuccess?: () => void }) {
         method: 'POST',
         body: JSON.stringify({
           child_name: childName.trim(),
+          nickname: nickname.trim() || null,
           age: Number(age),
           gender,
           district,
@@ -334,6 +336,23 @@ export function EasyApplyForm({ onSuccess }: { onSuccess?: () => void }) {
             {fieldErrors.childName && (
               <p className="text-xs text-[#8F2424] mt-1 font-medium">{fieldErrors.childName}</p>
             )}
+          </div>
+
+          <div>
+            <label htmlFor="easy-nickname" className="block text-sm font-semibold mb-1">
+              {isBn ? 'ডাকনাম (ঐচ্ছিক — সবার জন্য নিরাপদ)' : 'Nickname (optional — shown before approval)'}
+            </label>
+            <p className="text-xs text-muted mb-2">
+              {isBn ? 'উদাহরণ: তনু (আসল নাম নয়)' : 'Example: Tonu (not full legal name)'}
+            </p>
+            <input
+              id="easy-nickname"
+              type="text"
+              maxLength={80}
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+              className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
+            />
           </div>
 
           <div>

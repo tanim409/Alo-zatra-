@@ -79,11 +79,10 @@ def create_item_pledge(
     if not need:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Need item not found")
 
-    remaining = need.amount_required - need.amount_pledged
-    if req.amount > remaining:
+    if req.amount < 1 or req.amount > 100_000:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Pledge amount exceeds remaining need ({remaining})",
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Pledge amount must be between 1 and 100000",
         )
 
     need.amount_pledged = need.amount_pledged + req.amount

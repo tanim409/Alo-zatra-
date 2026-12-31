@@ -176,6 +176,7 @@ def test_privacy_tiers_and_audit_log(client: TestClient):
         "/cases",
         json={
             "child_name": "Secret Child Name",
+            "nickname": "Tuni",
             "age": 10,
             "gender": "girl",
             "district": "dhaka",
@@ -225,9 +226,10 @@ def test_privacy_tiers_and_audit_log(client: TestClient):
     assert r_pend["visibility_level"] == "public"
     assert "child_name" not in r_pend
 
-    # 2. Verified supporter before approval: upazila + about fields visible, NO child_name/phone/school/workplace
+    # 2. Verified supporter before approval: nickname + upazila + about fields visible, NO child_name/phone/school/workplace
     r_sup = client.get(f"/cases/{case_code}", headers=supporter_headers).json()
     assert r_sup["visibility_level"] == "verified_supporter"
+    assert r_sup["nickname"] == "Tuni"
     assert r_sup["upazila"] == "Uttara"
     assert r_sup["daily_work_type"] == "Market helper"
     assert r_sup["daily_work_hours"] == 4
@@ -361,18 +363,18 @@ def test_status_transitions_over_pledge_and_attendance_alert(client: TestClient)
     assert r_adm.json()["status"] == "approved"
     assert client.get(f"/cases/{case_code}", headers=supporter_headers).json()["status"] == "admitted"
 
-    # Over-pledge blocked (need is 500, pledge 600 -> 409)
+    # Pledge above 100000 blocked (422)
     r_over = client.post(
         f"/cases/{case_code}/pledges",
-        json={"need_id": need_id, "amount": 600},
+        json={"need_id": need_id, "amount": 100001},
         headers=supporter_headers,
     )
-    assert r_over.status_code == 409
+    assert r_over.status_code == 422
 
-    # Valid pledge 500
+    # Any valid whole-number pledge between 1 and 100000 is allowed (no fixed need cap)
     r_ok = client.post(
         f"/cases/{case_code}/pledges",
-        json={"need_id": need_id, "amount": 500},
+        json={"need_id": need_id, "amount": 600},
         headers=supporter_headers,
     )
     assert r_ok.status_code == 201

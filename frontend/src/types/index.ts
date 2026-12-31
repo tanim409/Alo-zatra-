@@ -74,6 +74,7 @@ export interface CaseItem {
   needs: CaseNeed[];
   created_at: string;
   // Verified supporter+
+  nickname?: string | null;
   upazila?: string;
   current_situation?: string | null;
   daily_work_type?: string | null;

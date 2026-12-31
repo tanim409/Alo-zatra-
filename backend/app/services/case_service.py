@@ -196,6 +196,7 @@ def create_case(db: Session, user: User, req: CaseCreateRequest) -> ChildCase:
         submitted_by_id=user.id,
         status="submitted",
         child_name=req.child_name.strip(),
+        nickname=req.nickname.strip() if req.nickname and req.nickname.strip() else None,
         age=req.age,
         gender=req.gender,
         district=req.district,
@@ -232,8 +233,6 @@ def create_case(db: Session, user: User, req: CaseCreateRequest) -> ChildCase:
     for need in req.needs:
         nt = need_defaults.get(need.need_type)
         amount = need.amount_required
-        if amount is None:
-            amount = nt.default_amount if nt else 1000
         freq = need.frequency
         if freq is None:
             freq = nt.default_frequency if nt else ("monthly" if need.need_type == "food_support" else "one_time")

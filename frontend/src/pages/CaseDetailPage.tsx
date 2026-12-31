@@ -160,15 +160,6 @@ export function CaseDetailPage() {
   const isChildWorking =
     item.primary_barrier === 'child_working' || item.barriers.includes('child_working');
 
-  const monthlyTotal = item.needs
-    .filter((n) => n.frequency === 'monthly')
-    .reduce((acc, n) => acc + Number(n.amount_required), 0);
-  const oneTimeTotal = item.needs
-    .filter((n) => n.frequency !== 'monthly')
-    .reduce((acc, n) => acc + Number(n.amount_required), 0);
-  const displayMonthlyCost =
-    monthlyTotal > 0 ? monthlyTotal : Number(item.estimated_monthly_cost || 0);
-
   const crumbRoot = fromAdmin
     ? { label: lang === 'bn' ? 'অ্যাডমিন' : 'Admin', to: `/admin?tab=${adminReturnTab}` }
     : user
@@ -432,12 +423,6 @@ export function CaseDetailPage() {
               <p className="font-medium">{item.reason_not_attending}</p>
             </div>
           )}
-          <div>
-            <p className="text-xs text-muted">Estimated monthly cost</p>
-            <p className="font-medium text-primary">
-              {`৳${displayMonthlyCost.toLocaleString()} / month`}
-            </p>
-          </div>
           {(item.verified_by_label || item.verified_at) && (
             <div>
               <p className="text-xs text-muted">Verified by &amp; when</p>
@@ -456,7 +441,7 @@ export function CaseDetailPage() {
         )}
       </section>
 
-      {/* What this child needs (full-width card, single source of truth for needs & pledges) */}
+      {/* What this child needs (full-width card, no fixed amounts or progress percentages) */}
       <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
         <h2 className="text-lg font-bold">
           {lang === 'bn' ? 'এই শিশুর যা প্রয়োজন' : 'What this child needs'}
@@ -467,19 +452,8 @@ export function CaseDetailPage() {
           <>
             <div className="divide-y divide-border">
               {item.needs.map((n) => {
-                const reqAmt = Number(n.amount_required);
                 const pledgedAmt = Number(n.amount_pledged);
-                const remaining = Math.max(0, reqAmt - pledgedAmt);
                 const isMonthly = n.frequency === 'monthly' || n.need_type === 'food_support';
-                const statusLabel =
-                  remaining === 0 ? 'Fulfilled' : pledgedAmt > 0 ? 'Partial' : 'Needed';
-                const statusCls =
-                  remaining === 0
-                    ? 'bg-soft text-primary border-[#A5D3C4]'
-                    : pledgedAmt > 0
-                    ? 'bg-[#FFF3EC] text-[#9A4212] border-[#F6D3BE]'
-                    : 'bg-[#F1F3F2] text-muted border-border';
-
                 const iconMap: Record<string, React.ReactNode> = {
                   books: <BookOpen className="w-5 h-5 text-accent shrink-0" />,
                   uniform: <Shirt className="w-5 h-5 text-accent shrink-0" />,
@@ -494,186 +468,119 @@ export function CaseDetailPage() {
                 return (
                   <div
                     key={n.id}
-                    className="py-4 first:pt-0 last:pb-0 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                    className="py-4 first:pt-0 last:pb-0 flex flex-col md:flex-row md:items-center justify-between gap-4"
                   >
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div className="p-2.5 rounded-xl bg-bg border border-border">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="p-2.5 rounded-xl bg-bg border border-border shrink-0">
                         {needIcon}
                       </div>
                       <div className="space-y-0.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-sm">{needLabel(n.need_type)}</span>
                           <span className="text-[11px] px-2 py-0.5 rounded-full border border-border bg-bg text-muted">
-                            {isMonthly ? 'Monthly' : 'One-time'}
-                          </span>
-                          <span
-                            className={`text-[11px] px-2 py-0.5 rounded-full border font-medium ${statusCls}`}
-                          >
-                            {statusLabel}
+                            {isMonthly ? (lang === 'bn' ? 'মাসিক' : 'Monthly') : lang === 'bn' ? 'এককালীন' : 'One-time'}
                           </span>
                         </div>
-                        {n.description && (
-                          <p className="text-xs text-muted">{n.description}</p>
-                        )}
+                        <p className="text-xs font-medium text-primary">
+                          মোট প্রতিশ্রুতি: ৳{pledgedAmt.toLocaleString()}
+                        </p>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
-                      <div>
-                        <p className="text-[11px] text-muted">Amount</p>
-                        <p className="font-semibold">৳{reqAmt.toLocaleString()}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] text-muted">Pledged</p>
-                        <p className="font-semibold text-primary">৳{pledgedAmt.toLocaleString()}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] text-muted">Remaining</p>
-                        <p className="font-semibold">৳{remaining.toLocaleString()}</p>
-                      </div>
-
-                      {user && (user.role === 'supporter' || user.role === 'admin') && remaining > 0 && item.status !== 'submitted' && (
-                        <div className="space-y-1.5">
-                          <label
-                            htmlFor={`pledge-amt-${n.id}`}
-                            className="block text-xs font-semibold text-text"
-                          >
-                            আপনি কত টাকা দিতে চান?
-                          </label>
-                          <div className="flex flex-wrap items-center gap-2">
+                    {user && (user.role === 'supporter' || user.role === 'admin') && item.status !== 'submitted' && (
+                      <div className="flex flex-col items-start md:items-end gap-1 shrink-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            id={`pledge-amt-${n.id}`}
+                            aria-label={`${needLabel(n.need_type)} amount`}
+                            type="number"
+                            min={1}
+                            max={100000}
+                            step={1}
+                            placeholder={lang === 'bn' ? 'টাকার পরিমাণ' : 'Amount (BDT)'}
+                            value={pledgeAmounts[n.id] ?? ''}
+                            onChange={(e) => {
+                              setPledgeAmounts((prev) => ({ ...prev, [n.id]: e.target.value }));
+                              setPledgeErrors((prev) => {
+                                const next = { ...prev };
+                                delete next[n.id];
+                                return next;
+                              });
+                            }}
+                            className="touch-target w-32 px-3 py-2 rounded-[10px] border border-border bg-bg text-xs"
+                          />
+                          {isMonthly && (
                             <input
-                              id={`pledge-amt-${n.id}`}
                               type="number"
                               min={1}
-                              max={remaining}
+                              max={24}
                               step={1}
-                              value={pledgeAmounts[n.id] ?? ''}
-                              onChange={(e) => {
-                                setPledgeAmounts((prev) => ({ ...prev, [n.id]: e.target.value }));
-                                setPledgeErrors((prev) => {
-                                  const next = { ...prev };
-                                  delete next[n.id];
-                                  return next;
-                                });
-                              }}
-                              className="touch-target w-28 px-2.5 py-1.5 rounded-[10px] border border-border bg-bg text-xs"
+                              placeholder={lang === 'bn' ? 'মাস' : 'Months'}
+                              aria-label={lang === 'bn' ? 'কত মাস' : 'Number of months'}
+                              value={pledgeMonths[n.id] ?? ''}
+                              onChange={(e) =>
+                                setPledgeMonths((prev) => ({ ...prev, [n.id]: e.target.value }))
+                              }
+                              className="touch-target w-20 px-2.5 py-2 rounded-[10px] border border-border bg-bg text-xs"
                             />
-                            {n.frequency === 'monthly' && (
-                              <input
-                                type="number"
-                                min={1}
-                                max={24}
-                                step={1}
-                                placeholder={lang === 'bn' ? 'মাস' : 'Months'}
-                                aria-label={lang === 'bn' ? 'কত মাস' : 'Number of months'}
-                                value={pledgeMonths[n.id] ?? ''}
-                                onChange={(e) =>
-                                  setPledgeMonths((prev) => ({ ...prev, [n.id]: e.target.value }))
-                                }
-                                className="touch-target w-20 px-2.5 py-1.5 rounded-[10px] border border-border bg-bg text-xs"
-                              />
-                            )}
-                            <button
-                              type="button"
-                              disabled={busyKey !== null}
-                              onClick={() => {
-                                const raw = (pledgeAmounts[n.id] ?? '').trim();
-                                const amt = Number(raw);
-                                if (!raw || !Number.isInteger(amt) || amt < 1) {
-                                  setPledgeErrors((prev) => ({
-                                    ...prev,
-                                    [n.id]: `১ থেকে ৳${remaining.toLocaleString()} এর মধ্যে পূর্ণ সংখ্যা লিখুন।`,
-                                  }));
-                                  return;
-                                }
-                                if (amt > remaining) {
-                                  setPledgeErrors((prev) => ({
-                                    ...prev,
-                                    [n.id]: `সর্বোচ্চ বাকি পরিমাণ ৳${remaining.toLocaleString()} টাকার বেশি দেওয়া যাবে না।`,
-                                  }));
-                                  return;
-                                }
-                                let monthsNum: number | undefined;
-                                if (n.frequency === 'monthly') {
-                                  const rawMo = (pledgeMonths[n.id] ?? '').trim();
-                                  monthsNum = Number(rawMo || '1');
-                                  if (!Number.isInteger(monthsNum) || monthsNum < 1 || monthsNum > 24) {
-                                    setPledgeErrors((prev) => ({
-                                      ...prev,
-                                      [n.id]: 'মাসের সংখ্যা ১ থেকে ২৪ এর মধ্যে পূর্ণ সংখ্যা দিন।',
-                                    }));
-                                    return;
-                                  }
-                                }
-                                setConfirmPledge({
-                                  needId: n.id,
-                                  label: needLabel(n.need_type),
-                                  amount: amt,
-                                  months: monthsNum,
-                                  frequency: n.frequency ?? 'one_time',
-                                });
-                              }}
-                              className="touch-target inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
-                            >
-                              {busyKey === `pledge-${n.id}` && (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              )}
-                              <span>
-                                {busyKey === `pledge-${n.id}`
-                                  ? lang === 'bn'
-                                    ? 'সংরক্ষণ হচ্ছে...'
-                                    : 'Saving...'
-                                  : lang === 'bn'
-                                  ? 'সহায়তা করুন'
-                                  : 'Support this'}
-                              </span>
-                            </button>
-                          </div>
-                          <p className="text-[11px] text-muted">
-                            প্রতিশ্রুতি (ডেমো, টাকা লেনদেন হয় না)
-                          </p>
-                          {pledgeErrors[n.id] && (
-                            <p role="alert" className="text-xs text-[#8F2424] font-medium">
-                              {pledgeErrors[n.id]}
-                            </p>
                           )}
+                          <button
+                            type="button"
+                            disabled={busyKey !== null}
+                            onClick={() => {
+                              const raw = (pledgeAmounts[n.id] ?? '').trim();
+                              const amt = Number(raw);
+                              if (!raw || !Number.isInteger(amt) || amt < 1 || amt > 100000) {
+                                setPledgeErrors((prev) => ({
+                                  ...prev,
+                                  [n.id]: '১ থেকে ১,০০,০০০ টাকার মধ্যে পূর্ণ সংখ্যা লিখুন।',
+                                }));
+                                return;
+                              }
+                              let monthsNum: number | undefined;
+                              if (isMonthly) {
+                                const rawMo = (pledgeMonths[n.id] ?? '').trim();
+                                monthsNum = Number(rawMo || '1');
+                                if (!Number.isInteger(monthsNum) || monthsNum < 1 || monthsNum > 24) {
+                                  setPledgeErrors((prev) => ({
+                                    ...prev,
+                                    [n.id]: 'মাসের সংখ্যা ১ থেকে ২৪ এর মধ্যে পূর্ণ সংখ্যা দিন।',
+                                  }));
+                                  return;
+                                }
+                              }
+                              setConfirmPledge({
+                                needId: n.id,
+                                label: needLabel(n.need_type),
+                                amount: amt,
+                                months: monthsNum,
+                                frequency: isMonthly ? 'monthly' : 'one_time',
+                              });
+                            }}
+                            className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
+                          >
+                            {busyKey === `pledge-${n.id}` && (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            )}
+                            <span>
+                              {busyKey === `pledge-${n.id}` ? 'সংরক্ষণ হচ্ছে...' : 'সাহায্য করুন'}
+                            </span>
+                          </button>
                         </div>
-                      )}
-                    </div>
+                        {pledgeErrors[n.id] && (
+                          <p role="alert" className="text-xs text-[#8F2424] font-medium">
+                            {pledgeErrors[n.id]}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
-
-            {/* Totals row */}
-            {(() => {
-              const oneTimeTotal = item.needs
-                .filter((n) => n.frequency !== 'monthly' && n.need_type !== 'food_support')
-                .reduce((acc, n) => acc + Number(n.amount_required), 0);
-              const monthlyTotal = item.needs
-                .filter((n) => n.frequency === 'monthly' || n.need_type === 'food_support')
-                .reduce((acc, n) => acc + Number(n.amount_required), 0);
-              const totalRemaining = item.needs.reduce(
-                (acc, n) => acc + Math.max(0, Number(n.amount_required) - Number(n.amount_pledged)),
-                0
-              );
-              return (
-                <div className="pt-4 border-t border-border grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-                  <div className="p-3 rounded-xl bg-bg border border-border">
-                    <p className="text-xs text-muted">One-time total</p>
-                    <p className="font-bold">৳{oneTimeTotal.toLocaleString()}</p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-bg border border-border">
-                    <p className="text-xs text-muted">Monthly total</p>
-                    <p className="font-bold text-primary">৳{monthlyTotal.toLocaleString()} / mo</p>
-                  </div>
-                  <div className="p-3 rounded-xl bg-bg border border-border">
-                    <p className="text-xs text-muted">Remaining</p>
-                    <p className="font-bold">৳{totalRemaining.toLocaleString()}</p>
-                  </div>
-                </div>
-              );
-            })()}
+            <p className="pt-3 border-t border-border text-xs text-muted">
+              প্রতিশ্রুতি (ডেমো, টাকা লেনদেন হয় না)
+            </p>
           </>
         )}
       </section>
@@ -683,13 +590,7 @@ export function CaseDetailPage() {
         <h2 className="text-lg font-bold text-primary">
           {lang === 'bn' ? 'দায়িত্ব গ্রহণের অর্থ কী' : 'What responsibility means'}
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-          <div className="p-3.5 rounded-xl bg-card border border-border">
-            <p className="text-xs text-muted">Monthly cost</p>
-            <p className="font-bold text-primary mt-0.5">
-              {`৳${displayMonthlyCost.toLocaleString()} / month`}
-            </p>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
           <div className="p-3.5 rounded-xl bg-card border border-border">
             <p className="text-xs text-muted">Duration</p>
             <p className="font-bold text-text mt-0.5">1 academic year (12 months)</p>
@@ -1934,19 +1835,13 @@ export function CaseDetailPage() {
       {/* Sticky bottom bar for Supporters */}
       {user?.role === 'supporter' && item.status === 'verified' && (
         <div className="sticky bottom-4 z-30 p-4 rounded-2xl border border-primary/30 bg-card/95 backdrop-blur-xs shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-4 text-sm">
-            <div>
-              <span className="text-xs text-muted block">
-                {lang === 'bn' ? 'মাসিক মোট' : 'Monthly total'}
-              </span>
-              <strong className="text-primary">৳{monthlyTotal.toLocaleString()}/mo</strong>
-            </div>
-            <div>
-              <span className="text-xs text-muted block">
-                {lang === 'bn' ? 'এককালীন মোট' : 'One-time total'}
-              </span>
-              <strong className="text-text">৳{oneTimeTotal.toLocaleString()}</strong>
-            </div>
+          <div className="text-sm">
+            <span className="text-xs text-muted block">
+              {lang === 'bn' ? 'মোট প্রতিশ্রুতি' : 'Total pledged'}
+            </span>
+            <strong className="text-primary">
+              ৳{item.needs.reduce((acc, n) => acc + Number(n.amount_pledged), 0).toLocaleString()}
+            </strong>
           </div>
 
           {!myRespReq && item.responsibility_status !== 'approved' ? (

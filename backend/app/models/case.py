@@ -38,6 +38,7 @@ class ChildCase(Base):
 
     # Child identity & location
     child_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    nickname: Mapped[str | None] = mapped_column(String(80), nullable=True)
     age: Mapped[int] = mapped_column(Integer, nullable=False)
     gender: Mapped[str] = mapped_column(String(24), nullable=False)
     district: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
@@ -138,7 +139,7 @@ class CaseNeed(Base):
     frequency: Mapped[str] = mapped_column(
         String(24), nullable=False, default="one_time", server_default="one_time"
     )
-    amount_required: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    amount_required: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     amount_pledged: Mapped[Decimal] = mapped_column(
         Numeric(10, 2), nullable=False, default=Decimal("0.00")
     )
@@ -149,11 +150,7 @@ class CaseNeed(Base):
     case: Mapped["ChildCase"] = relationship(back_populates="needs")
 
     __table_args__ = (
-        CheckConstraint("amount_required > 0", name="ck_case_needs_req_pos"),
         CheckConstraint("amount_pledged >= 0", name="ck_case_needs_pledged_nonneg"),
-        CheckConstraint(
-            "amount_pledged <= amount_required", name="ck_case_needs_no_overpledge"
-        ),
     )
 
 

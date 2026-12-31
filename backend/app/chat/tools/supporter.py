@@ -52,21 +52,17 @@ def build_supporter_tools(
         for c in cases:
             if c.responsible_supporter_id is not None:
                 continue
-            total_remaining = sum(
-                max(0.0, float(n.amount_required) - float(n.amount_pledged))
-                for n in c.needs
-            )
-            if max_cost is not None and total_remaining > max_cost:
-                continue
+            total_pledged = sum(float(n.amount_pledged) for n in c.needs)
             results.append(
                 {
                     "case_code": c.case_code,
+                    "nickname": c.nickname,
                     "status": c.status,
                     "age": c.age,
                     "target_class": c.target_class,
                     "district": c.district,
                     "primary_barrier": c.primary_barrier,
-                    "total_remaining": total_remaining,
+                    "total_pledged": total_pledged,
                     "link": f"/cases/{c.case_code}",
                 }
             )
@@ -88,9 +84,7 @@ def build_supporter_tools(
                     "need_id": str(n.id),
                     "need_type": n.need_type,
                     "frequency": n.frequency,
-                    "amount_required": float(n.amount_required),
                     "amount_pledged": float(n.amount_pledged),
-                    "remaining": max(0.0, float(n.amount_required) - float(n.amount_pledged)),
                 }
                 for n in case.needs
             ],
@@ -150,9 +144,8 @@ def build_supporter_tools(
         if not need:
             return {"error": "Need item not found on this case."}
 
-        remaining = max(0.0, float(need.amount_required) - float(need.amount_pledged))
-        if amount <= 0 or amount > remaining:
-            return {"error": f"Amount must be between 1 and {remaining}."}
+        if amount < 1 or amount > 100_000:
+            return {"error": "Amount must be between 1 and 100000."}
 
         summary = (
             f"Pledge ৳{amount:,.0f} toward {need.need_type} on case {case.case_code}."

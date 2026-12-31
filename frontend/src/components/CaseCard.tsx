@@ -45,7 +45,7 @@ export function CaseCard({ item }: { item: CaseItem }) {
                 key={n.id}
                 className="text-xs px-2.5 py-1 rounded-lg border border-border bg-soft text-primary font-medium"
               >
-                {needLabel(n.need_type)} (৳{Number(n.amount_required).toLocaleString()})
+                {needLabel(n.need_type)}
               </span>
             ))}
           </div>
