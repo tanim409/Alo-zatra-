@@ -87,7 +87,7 @@ docker compose --env-file frontend/.env up --build -d
 ## 7. Simulated Parts & Limitations
 
 - **No separate School role/portal**: Schools do not have their own accounts. The approved responsible supporter submits school name, admission proof, fee receipt, and monthly attendance with proof files, and an admin reviews/approves each record.
-- **No child photo upload**: Child photos are not collected in this version.
+- **No child photo upload (privacy protection)**: We intentionally did not add child photo uploads due to privacy and child-safety concerns.
 - Demo account verification is simulated and clearly labelled.
 - Item-wise and monthly food support pledges record commitments only; no real money or payment gateway is integrated.
 - All seeded children, phone numbers, and school records are 100% synthetic.

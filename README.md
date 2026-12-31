@@ -13,13 +13,22 @@ A web app that connects out-of-school poor and street children with verified sup
 
 ## Problem
 
-Poor and street children stay out of school. Families do not know where to ask for help, supporters do not know which children need it, the same child can be listed twice, and nobody tracks whether the child keeps attending.
+- Poor and street children often remain out of school because their families cannot afford books, uniforms, fees, or daily essentials.
+- Families do not know where to ask for trustworthy educational support.
+- NGOs, government bodies, and individual supporters lack a single place to see which verified children actually need help.
+- Without duplicate checks, the same child may receive support multiple times while other children receive nothing.
+- Supporters cannot easily tell whether an application is genuine or track whether the child actually gets admitted and keeps attending school.
 
 ## Solution
 
-`Apply → admin verification → supporter takes responsibility → admin approval → admission and fee proof → attendance follow-up`.
+Alo Zatra is a web platform that safely connects out-of-school children with verified supporters and tracks progress beyond admission:
 
-Children's private details (name, full address, guardian phone, school and workplace names) stay hidden until admin approves responsibility. Every identity view is logged.
+1. **Apply**: A student/family or helper submits the child's situation and educational needs (no fixed amounts demanded from the family).
+2. **Duplicate Prevention**: Birth registration numbers are checked nationwide using an HMAC hash (never stored in plain text) to block duplicate active cases. Children without a certificate receive a temporary ID.
+3. **Admin Verification**: An admin reviews and verifies the application (removing any identifying details from the story) before supporters can take action.
+4. **Support & Responsibility**: Verified supporters can pledge items/monthly food support or request full responsibility with a monthly and/or one-time offer for admin approval.
+5. **Admission & Fee Proof**: Once approved, the supporter submits the school name, admission proof, and fee receipt; the admin reviews and approves each proof.
+6. **Follow-up & Privacy**: Monthly attendance is tracked with a low-attendance alert below 75%. Every stage is transparent, while private details (name, full address, guardian phone, school and workplace names) remain hidden until admin approves responsibility. Every identity view is audit-logged.
 
 ---
 
@@ -124,5 +133,5 @@ One-click demo login buttons are also available on `/login`.
 
 - **No separate School role/portal**: Schools do not log in directly. The approved responsible supporter submits the school name, admission proof, fee receipt, and monthly attendance records, and an admin reviews and approves each one.
 - **No direct school-system integration**: School enrollment, fees, and attendance are manually entered and verified rather than synced with government or school databases.
-- **No child photos**: Child photos are intentionally not collected or uploaded in this version.
+- **No child photos (privacy protection)**: We intentionally did not add child photo uploads due to privacy and child-safety concerns.
 - See [DOCS.md](DOCS.md) (also rendered publicly at `/docs`) for full technical details.
