@@ -114,7 +114,7 @@ export function AdminConsole() {
 
   const tabs: { key: AdminTab; label: string; count: number }[] = [
     { key: 'requests', label: 'Requests', count: respRequests.length },
-    { key: 'verification', label: 'Verification', count: queue.length },
+    { key: 'verification', label: 'Verification', count: queue.length + unclaimed.length },
     { key: 'questions', label: 'Questions', count: unrepliedQuestionsCount },
     { key: 'reports', label: 'Reports', count: openReportsCount },
     { key: 'transfers', label: 'Transfers', count: pendingTransfersCount },
@@ -145,20 +145,6 @@ export function AdminConsole() {
           {lang === 'bn' ? 'সকল কেস দেখুন' : 'Browse All Cases'}
         </Link>
       </div>
-
-      {/* Unclaimed 7-day alert strip */}
-      {unclaimed.length > 0 && (
-        <section className="p-5 rounded-2xl border border-border bg-soft space-y-3">
-          <h2 className="text-base font-bold text-primary">
-            Unclaimed Verified Cases (7+ days) — {unclaimed.length}
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {unclaimed.slice(0, 3).map((c) => (
-              <CaseCard key={c.id} item={c} />
-            ))}
-          </div>
-        </section>
-      )}
 
       {/* 7 Tabs with live pending counts */}
       <div role="tablist" aria-label="Admin sections" className="flex flex-wrap gap-2">
@@ -299,88 +285,105 @@ export function AdminConsole() {
 
       {/* 2. Verification */}
       {!loading && tab === 'verification' && (
-        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <h2 className="text-xl font-bold">Case Verification Queue</h2>
-            <input
-              type="text"
-              value={verifyNote}
-              onChange={(e) => setVerifyNote(e.target.value)}
-              placeholder="Verification or rejection reason"
-              className="touch-target px-3 py-1.5 rounded-[10px] border border-border bg-bg text-xs w-full sm:w-80"
-            />
-          </div>
-          <label className="flex items-center gap-2 text-xs text-muted">
-            <input
-              type="checkbox"
-              checked={storyPiiChecked}
-              onChange={(e) => setStoryPiiChecked(e.target.checked)}
-              className="w-4 h-4 accent-primary"
-            />
-            <span>Confirmed story contains no identifying details before publishing</span>
-          </label>
-          {queue.length === 0 ? (
-            <EmptyState message="No submitted cases waiting for verification." />
-          ) : (
-            <div className="space-y-3">
-              {queue.map((c) => (
-                <div
-                  key={c.id}
-                  className="p-4 rounded-xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="text-sm">
-                    <Link
-                      to={`/cases/${c.case_code}`}
-                      className="font-mono font-bold text-primary underline"
-                    >
-                      {c.case_code}
-                    </Link>{' '}
-                    • Age {c.age} • {c.target_class} • {districtLabel(c.district)}
-                    {c.upazila ? ` (${c.upazila})` : ''}
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void runAdminAction(async () => {
-                          await apiFetch(`/cases/${c.case_code}/verify`, {
-                            method: 'POST',
-                            body: JSON.stringify({
-                              decision: 'verify',
-                              note: verifyNote,
-                              story_pii_checked: storyPiiChecked,
-                            }),
-                          });
-                        }, `Case ${c.case_code} verified.`)
-                      }
-                      className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
-                    >
-                      Verify
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void runAdminAction(async () => {
-                          await apiFetch(`/cases/${c.case_code}/verify`, {
-                            method: 'POST',
-                            body: JSON.stringify({
-                              decision: 'reject',
-                              note: verifyNote,
-                              story_pii_checked: true,
-                            }),
-                          });
-                        }, `Case ${c.case_code} rejected.`)
-                      }
-                      className="touch-target px-4 py-2 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
-                    >
-                      Reject
-                    </button>
-                  </div>
-                </div>
-              ))}
+        <div className="space-y-6">
+          <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <h2 className="text-xl font-bold">Case Verification Queue</h2>
+              <input
+                type="text"
+                value={verifyNote}
+                onChange={(e) => setVerifyNote(e.target.value)}
+                placeholder="Verification or rejection reason"
+                className="touch-target px-3 py-1.5 rounded-[10px] border border-border bg-bg text-xs w-full sm:w-80"
+              />
             </div>
-          )}
-        </section>
+            <label className="flex items-center gap-2 text-xs text-muted">
+              <input
+                type="checkbox"
+                checked={storyPiiChecked}
+                onChange={(e) => setStoryPiiChecked(e.target.checked)}
+                className="w-4 h-4 accent-primary"
+              />
+              <span>Confirmed story contains no identifying details before publishing</span>
+            </label>
+            {queue.length === 0 ? (
+              <EmptyState message="No submitted cases waiting for verification." />
+            ) : (
+              <div className="space-y-3">
+                {queue.map((c) => (
+                  <div
+                    key={c.id}
+                    className="p-4 rounded-xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="text-sm">
+                      <Link
+                        to={`/cases/${c.case_code}`}
+                        className="font-mono font-bold text-primary underline"
+                      >
+                        {c.case_code}
+                      </Link>{' '}
+                      • Age {c.age} • {c.target_class} • {districtLabel(c.district)}
+                      {c.upazila ? ` (${c.upazila})` : ''}
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void runAdminAction(async () => {
+                            await apiFetch(`/cases/${c.case_code}/verify`, {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                decision: 'verify',
+                                note: verifyNote,
+                                story_pii_checked: storyPiiChecked,
+                              }),
+                            });
+                          }, `Case ${c.case_code} verified.`)
+                        }
+                        className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                      >
+                        Verify
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void runAdminAction(async () => {
+                            await apiFetch(`/cases/${c.case_code}/verify`, {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                decision: 'reject',
+                                note: verifyNote,
+                                story_pii_checked: true,
+                              }),
+                            });
+                          }, `Case ${c.case_code} rejected.`)
+                        }
+                        className="touch-target px-4 py-2 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+            <h2 className="text-xl font-bold">
+              Unclaimed Verified Cases (7+ days) — {unclaimed.length}
+            </h2>
+            {unclaimed.length === 0 ? (
+              <EmptyState message="No unclaimed verified cases over 7 days." />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {unclaimed.map((c) => (
+                  <CaseCard key={c.id} item={c} />
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
       )}
 
       {/* 3. Questions */}
