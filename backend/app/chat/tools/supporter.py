@@ -1,10 +1,10 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.chat.tools import ToolDef
 from app.models.chat import ChatPendingAction
 from app.models.user import User
 from app.services import attendance_service, case_service
@@ -35,14 +35,12 @@ def build_supporter_tools(
     user: User,
     pending_actions_out: list[dict],
     conversation_id=None,
-) -> list:
-    @tool("search_verified_cases", args_schema=SearchVerifiedInput)
+) -> list[ToolDef]:
     def search_verified_cases(
         district: str | None = None,
         barrier: str | None = None,
         max_cost: float | None = None,
     ) -> list[dict]:
-        """Search anonymous verified cases waiting for support."""
         cases = case_service.list_cases(
             db,
             user,
@@ -74,9 +72,7 @@ def build_supporter_tools(
             )
         return results[:10]
 
-    @tool("get_case_needs", args_schema=CaseCodeInput)
     def get_case_needs(case_code: str) -> dict:
-        """Get allow-listed item needs, amounts, and remaining balances for a verified case."""
         try:
             case = case_service.get_case_by_code(
                 db, case_code.strip().upper(), viewer=user, enforce_visibility=True
@@ -100,9 +96,7 @@ def build_supporter_tools(
             ],
         }
 
-    @tool("list_my_requests", args_schema=EmptyInput)
     def list_my_requests() -> list[dict]:
-        """List the current supporter's responsibility request statuses."""
         reqs = case_service.list_my_responsibility_requests(db, user)
         return [
             {
@@ -115,9 +109,7 @@ def build_supporter_tools(
             for r in reqs
         ]
 
-    @tool("list_my_children", args_schema=EmptyInput)
     def list_my_children() -> list[dict]:
-        """List approved cases for this supporter: status and attendance only (no private identity)."""
         cases = case_service.list_cases(db, user, mine=True)
         out = []
         for c in cases:
@@ -142,9 +134,7 @@ def build_supporter_tools(
             )
         return out
 
-    @tool("pledge_item", args_schema=PledgeItemInput)
     def pledge_item(case_code: str, need_id: str, amount: float) -> dict:
-        """Prepare a pending item pledge action that requires user confirmation button click."""
         code = case_code.strip().upper()
         try:
             case = case_service.get_case_by_code(
@@ -197,9 +187,7 @@ def build_supporter_tools(
             "message": "Ask the user to click Confirm on the confirmation card to complete this pledge.",
         }
 
-    @tool("request_responsibility", args_schema=CaseCodeInput)
     def request_responsibility(case_code: str) -> dict:
-        """Return a link to the existing responsibility request form (consent and phone are entered there)."""
         code = case_code.strip().upper()
         return {
             "url": f"/cases/{code}",
@@ -207,10 +195,40 @@ def build_supporter_tools(
         }
 
     return [
-        search_verified_cases,
-        get_case_needs,
-        list_my_requests,
-        list_my_children,
-        pledge_item,
-        request_responsibility,
+        ToolDef(
+            name="search_verified_cases",
+            description="Search anonymous verified cases waiting for support.",
+            args_schema=SearchVerifiedInput,
+            fn=search_verified_cases,
+        ),
+        ToolDef(
+            name="get_case_needs",
+            description="Get allow-listed item needs, amounts, and remaining balances for a verified case.",
+            args_schema=CaseCodeInput,
+            fn=get_case_needs,
+        ),
+        ToolDef(
+            name="list_my_requests",
+            description="List the current supporter's responsibility request statuses.",
+            args_schema=EmptyInput,
+            fn=list_my_requests,
+        ),
+        ToolDef(
+            name="list_my_children",
+            description="List approved cases for this supporter: status and attendance only (no private identity).",
+            args_schema=EmptyInput,
+            fn=list_my_children,
+        ),
+        ToolDef(
+            name="pledge_item",
+            description="Prepare a pending item pledge action that requires user confirmation button click.",
+            args_schema=PledgeItemInput,
+            fn=pledge_item,
+        ),
+        ToolDef(
+            name="request_responsibility",
+            description="Return a link to the existing responsibility request form (consent and phone are entered there).",
+            args_schema=CaseCodeInput,
+            fn=request_responsibility,
+        ),
     ]

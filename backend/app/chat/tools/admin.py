@@ -1,11 +1,11 @@
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
-from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.chat.tools import ToolDef
 from app.models.case import AttendanceRecord, ChildCase
 from app.models.user import User
 from app.services import attendance_service, case_service
@@ -27,10 +27,8 @@ class ThresholdInput(BaseModel):
     threshold: int = Field(default=75, ge=1, le=100)
 
 
-def build_admin_tools(db: Session, user: User) -> list:
-    @tool("get_pending_counts", args_schema=EmptyInput)
+def build_admin_tools(db: Session, user: User) -> list[ToolDef]:
     def get_pending_counts() -> dict:
-        """Get pending counts for each admin queue."""
         cases_q = case_service.list_verification_queue(db, user)
         reqs_q = case_service.list_responsibility_requests(db, status_filter="pending")
         confs_q = case_service.list_pending_confirmations_admin(db)
@@ -47,9 +45,7 @@ def build_admin_tools(db: Session, user: User) -> list:
             "admin_url": "/admin",
         }
 
-    @tool("list_pending_cases", args_schema=LimitInput)
     def list_pending_cases(limit: int = 10) -> list[dict]:
-        """List submitted cases waiting for verification (case codes and age in days)."""
         now = datetime.now(timezone.utc)
         cases_q = case_service.list_verification_queue(db, user)[:limit]
         out = []
@@ -68,9 +64,7 @@ def build_admin_tools(db: Session, user: User) -> list:
             )
         return out
 
-    @tool("get_case_summary", args_schema=CaseCodeInput)
     def get_case_summary(case_code: str) -> dict:
-        """Get non-identifying summary and missing fields for a case."""
         try:
             case = case_service.get_case_by_code(
                 db, case_code.strip().upper(), viewer=user, enforce_visibility=True
@@ -98,9 +92,7 @@ def build_admin_tools(db: Session, user: User) -> list:
             "admin_url": "/admin",
         }
 
-    @tool("list_pending_requests", args_schema=LimitInput)
     def list_pending_requests(limit: int = 10) -> list[dict]:
-        """List pending responsibility requests (case code, support type, months)."""
         reqs = case_service.list_responsibility_requests(db, status_filter="pending")[:limit]
         return [
             {
@@ -111,9 +103,7 @@ def build_admin_tools(db: Session, user: User) -> list:
             for r in reqs
         ]
 
-    @tool("list_low_attendance", args_schema=ThresholdInput)
     def list_low_attendance(threshold: int = 75) -> list[dict]:
-        """List approved attendance records below the given percentage threshold."""
         rows = db.execute(
             select(AttendanceRecord, ChildCase.case_code)
             .join(ChildCase, ChildCase.id == AttendanceRecord.case_id)
@@ -130,9 +120,34 @@ def build_admin_tools(db: Session, user: User) -> list:
         return out[:20]
 
     return [
-        get_pending_counts,
-        list_pending_cases,
-        get_case_summary,
-        list_pending_requests,
-        list_low_attendance,
+        ToolDef(
+            name="get_pending_counts",
+            description="Get pending counts for each admin queue.",
+            args_schema=EmptyInput,
+            fn=get_pending_counts,
+        ),
+        ToolDef(
+            name="list_pending_cases",
+            description="List submitted cases waiting for verification (case codes and age in days).",
+            args_schema=LimitInput,
+            fn=list_pending_cases,
+        ),
+        ToolDef(
+            name="get_case_summary",
+            description="Get non-identifying summary and missing fields for a case.",
+            args_schema=CaseCodeInput,
+            fn=get_case_summary,
+        ),
+        ToolDef(
+            name="list_pending_requests",
+            description="List pending responsibility requests (case code, support type, months).",
+            args_schema=LimitInput,
+            fn=list_pending_requests,
+        ),
+        ToolDef(
+            name="list_low_attendance",
+            description="List approved attendance records below the given percentage threshold.",
+            args_schema=ThresholdInput,
+            fn=list_low_attendance,
+        ),
     ]

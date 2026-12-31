@@ -1,8 +1,8 @@
-from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.chat.tools import ToolDef
 from app.models.lookup import Barrier, NeedType
 
 
@@ -12,10 +12,8 @@ class ExplainProcessInput(BaseModel):
     )
 
 
-def build_common_tools(db: Session) -> list:
-    @tool("explain_process", args_schema=ExplainProcessInput)
+def build_common_tools(db: Session) -> list[ToolDef]:
     def explain_process(topic: str) -> dict:
-        """Explain how a ShikkhaSetu process works using approved database information."""
         key = topic.strip().lower()
         need_count = len(list(db.scalars(select(NeedType)).all()))
         barrier_count = len(list(db.scalars(select(Barrier)).all()))
@@ -58,4 +56,11 @@ def build_common_tools(db: Session) -> list:
             "catalog_counts": {"need_types": need_count, "barriers": barrier_count},
         }
 
-    return [explain_process]
+    return [
+        ToolDef(
+            name="explain_process",
+            description="Explain how a ShikkhaSetu process works using approved database information.",
+            args_schema=ExplainProcessInput,
+            fn=explain_process,
+        )
+    ]

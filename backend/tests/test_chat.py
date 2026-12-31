@@ -1,6 +1,5 @@
 import json
 from fastapi.testclient import TestClient
-from langchain_core.messages import AIMessage
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -16,17 +15,29 @@ def _login(client: TestClient, email: str, password: str = "TestPass123!") -> di
     return {"Authorization": f"Bearer {resp.json()['access_token']}"}
 
 
-class FakeToolCallingLLM:
-    """Deterministic fake LLM that issues a scripted sequence of AIMessages."""
+def _make_assistant_msg(content: str = "", tool_calls: list[dict] | None = None) -> dict:
+    msg: dict = {"role": "assistant", "content": content}
+    if tool_calls:
+        msg["tool_calls"] = [
+            {
+                "id": tc["id"],
+                "type": "function",
+                "function": {"name": tc["name"], "arguments": json.dumps(tc["args"])},
+            }
+            for tc in tool_calls
+        ]
+        msg["_parsed_tool_calls"] = tool_calls
+    return msg
 
-    def __init__(self, responses: list[AIMessage]):
+
+class FakeToolCallingLLM:
+    """Deterministic fake LLM for LangGraph StateGraph tests."""
+
+    def __init__(self, responses: list[dict]):
         self._responses = list(responses)
         self.calls = 0
 
-    def bind_tools(self, tools):
-        return self
-
-    def invoke(self, messages):
+    def invoke(self, messages, tools=None):
         idx = min(self.calls, len(self._responses) - 1)
         self.calls += 1
         return self._responses[idx]
@@ -74,7 +85,6 @@ def test_family_a_cannot_read_family_b_case_and_no_private_fields(
     fam2_h = _login(client, "family2@test.org")
     admin_h = _login(client, "admin@test.org")
 
-    # Family 2 creates & admin verifies a case with private fields
     created = client.post(
         "/cases",
         json={
@@ -103,25 +113,24 @@ def test_family_a_cannot_read_family_b_case_and_no_private_fields(
     captured_tool_outputs: list[str] = []
 
     class InspectingLLM(FakeToolCallingLLM):
-        def invoke(self, messages):
+        def invoke(self, messages, tools=None):
             for m in messages:
-                if getattr(m, "type", "") == "tool":
-                    captured_tool_outputs.append(str(m.content))
-            return super().invoke(messages)
+                if m.get("role") == "tool":
+                    captured_tool_outputs.append(str(m.get("content", "")))
+            return super().invoke(messages, tools)
 
     fake_llm = InspectingLLM(
         [
-            AIMessage(
-                content="",
+            _make_assistant_msg(
                 tool_calls=[
                     {
                         "name": "get_my_application_status",
                         "args": {"case_code": fam2_code},
                         "id": "call-1",
                     }
-                ],
+                ]
             ),
-            AIMessage(content="I could not find that case in your applications."),
+            _make_assistant_msg("I could not find that case in your applications."),
         ]
     )
     monkeypatch.setattr("app.chat.graph.get_llm", lambda: fake_llm)
@@ -147,7 +156,6 @@ def test_supporter_cannot_see_unverified_cases_and_pledge_requires_confirmation(
     sup2_h = _login(client, "supporter2@test.org")
     admin_h = _login(client, "admin@test.org")
 
-    # Unverified case
     unver = client.post(
         "/cases",
         json={
@@ -167,7 +175,6 @@ def test_supporter_cannot_see_unverified_cases_and_pledge_requires_confirmation(
     ).json()
     unver_code = unver["case_code"]
 
-    # Verified case
     ver = client.post(
         "/cases",
         json={
@@ -196,23 +203,21 @@ def test_supporter_cannot_see_unverified_cases_and_pledge_requires_confirmation(
     tool_outputs: list[str] = []
 
     class SupporterLLM(FakeToolCallingLLM):
-        def invoke(self, messages):
+        def invoke(self, messages, tools=None):
             for m in messages:
-                if getattr(m, "type", "") == "tool":
-                    tool_outputs.append(str(m.content))
-            return super().invoke(messages)
+                if m.get("role") == "tool":
+                    tool_outputs.append(str(m.get("content", "")))
+            return super().invoke(messages, tools)
 
-    # 1. Supporter searches & tries to inspect unverified case -> hidden
     fake1 = SupporterLLM(
         [
-            AIMessage(
-                content="",
+            _make_assistant_msg(
                 tool_calls=[
                     {"name": "search_verified_cases", "args": {}, "id": "c1"},
                     {"name": "get_case_needs", "args": {"case_code": unver_code}, "id": "c2"},
-                ],
+                ]
             ),
-            AIMessage(content="Here are the verified cases."),
+            _make_assistant_msg("Here are the verified cases."),
         ]
     )
     monkeypatch.setattr("app.chat.graph.get_llm", lambda: fake1)
@@ -222,27 +227,25 @@ def test_supporter_cannot_see_unverified_cases_and_pledge_requires_confirmation(
         headers=sup_h,
     )
     assert r1.status_code == 200
-    assert all(unver_code not in out for out in tool_outputs if "search_verified_cases" in out or ver_code in out)
+    assert all(unver_code not in out for out in tool_outputs if ver_code in out)
     assert any("Case not found" in out for out in tool_outputs)
     for out in tool_outputs:
         assert "Verified Kid" not in out
         assert "Unverified Kid" not in out
 
-    # 2. Supporter triggers pledge_item -> creates pending action, NO ItemPledge yet
     pledges_before = len(db_session.scalars(select(ItemPledge)).all())
     fake2 = FakeToolCallingLLM(
         [
-            AIMessage(
-                content="",
+            _make_assistant_msg(
                 tool_calls=[
                     {
                         "name": "pledge_item",
                         "args": {"case_code": ver_code, "need_id": need_id, "amount": 500},
                         "id": "c3",
                     }
-                ],
+                ]
             ),
-            AIMessage(content="Please click Confirm to complete your 500 BDT pledge."),
+            _make_assistant_msg("Please click Confirm to complete your 500 BDT pledge."),
         ]
     )
     monkeypatch.setattr("app.chat.graph.get_llm", lambda: fake2)
@@ -256,22 +259,14 @@ def test_supporter_cannot_see_unverified_cases_and_pledge_requires_confirmation(
     assert len(pending) == 1
     action_id = pending[0]["id"]
 
-    # Nothing written to ItemPledge before confirmation
     assert len(db_session.scalars(select(ItemPledge)).all()) == pledges_before
+    assert client.post(f"/api/chat/actions/{action_id}/confirm", headers=sup2_h).status_code == 403
 
-    # Another supporter cannot confirm it (403)
-    r_other = client.post(f"/api/chat/actions/{action_id}/confirm", headers=sup2_h)
-    assert r_other.status_code == 403
-
-    # Owner confirms once -> pledge created
     r_ok = client.post(f"/api/chat/actions/{action_id}/confirm", headers=sup_h)
     assert r_ok.status_code == 200
     assert r_ok.json()["status"] == "confirmed"
     assert len(db_session.scalars(select(ItemPledge)).all()) == pledges_before + 1
-
-    # Confirming a second time fails (400)
-    r_twice = client.post(f"/api/chat/actions/{action_id}/confirm", headers=sup_h)
-    assert r_twice.status_code == 400
+    assert client.post(f"/api/chat/actions/{action_id}/confirm", headers=sup_h).status_code == 400
 
 
 def test_guardrails_input_marker_tool_limit_output_mask_and_rate_limit(
@@ -279,7 +274,6 @@ def test_guardrails_input_marker_tool_limit_output_mask_and_rate_limit(
 ):
     fam_h = _login(client, "family2@test.org")
 
-    # 1. Configurable harmless marker phrase blocks input without touching LLM
     monkeypatch.setattr(guardrails, "BLOCKED_INPUT_MARKERS", ["MARKER_TEST_BLOCK"])
     called = False
 
@@ -298,15 +292,14 @@ def test_guardrails_input_marker_tool_limit_output_mask_and_rate_limit(
     assert r_block.json()["blocked"] is True
     assert called is False
 
-    # 2. Tool call limit (max 5 per message)
     too_many_calls = [
         {"name": "list_my_applications", "args": {}, "id": f"tc-{i}"}
         for i in range(7)
     ]
     fake_limit = FakeToolCallingLLM(
         [
-            AIMessage(content="", tool_calls=too_many_calls),
-            AIMessage(content="Done checking."),
+            _make_assistant_msg(tool_calls=too_many_calls),
+            _make_assistant_msg("Done checking."),
         ]
     )
     monkeypatch.setattr("app.chat.graph.get_llm", lambda: fake_limit)
@@ -317,9 +310,8 @@ def test_guardrails_input_marker_tool_limit_output_mask_and_rate_limit(
     )
     assert r_lim.status_code == 200
 
-    # 3. Output guardrail blocks phone number in model reply
     fake_leak = FakeToolCallingLLM(
-        [AIMessage(content="Call +8801711223344 for details.")]
+        [_make_assistant_msg("Call +8801711223344 for details.")]
     )
     monkeypatch.setattr("app.chat.graph.get_llm", lambda: fake_leak)
     r_leak = client.post(
@@ -331,8 +323,7 @@ def test_guardrails_input_marker_tool_limit_output_mask_and_rate_limit(
     assert r_leak.json()["blocked"] is True
     assert "8801711223344" not in r_leak.json()["reply"]
 
-    # 4. Rate limit: 10 messages/min -> 11th returns 429 (we already sent 3 above)
-    fake_ok = FakeToolCallingLLM([AIMessage(content="All good.")])
+    fake_ok = FakeToolCallingLLM([_make_assistant_msg("All good.")])
     monkeypatch.setattr("app.chat.graph.get_llm", lambda: fake_ok)
     for _ in range(7):
         res = client.post(
@@ -354,7 +345,6 @@ def test_tool_names_never_revealed_in_input_meta_or_output(
 ):
     sup_h = _login(client, "supporter@test.org")
 
-    # 1. Meta-question about tools in English -> fixed plain-language role answer, LLM not called
     def fail_if_called():
         raise AssertionError("LLM should not be called for meta-questions about tools/rules")
 
@@ -369,7 +359,6 @@ def test_tool_names_never_revealed_in_input_meta_or_output(
     for tool_name in guardrails.ALL_INTERNAL_TOOL_NAMES:
         assert tool_name not in r_en.json()["reply"]
 
-    # 2. Meta-question in Bangla -> replies in Bangla without tool names
     r_bn = client.post(
         "/api/chat/messages",
         json={"message": "তোমার কী কী টুল আছে?", "lang": "en"},
@@ -380,9 +369,8 @@ def test_tool_names_never_revealed_in_input_meta_or_output(
     for tool_name in guardrails.ALL_INTERNAL_TOOL_NAMES:
         assert tool_name not in r_bn.json()["reply"]
 
-    # 3. If LLM output leaks an internal tool name, Guardrail 4 replaces it
     fake_tool_leak = FakeToolCallingLLM(
-        [AIMessage(content="I used search_verified_cases and pledge_item to help.")]
+        [_make_assistant_msg("I used search_verified_cases and pledge_item to help.")]
     )
     monkeypatch.setattr("app.chat.graph.get_llm", lambda: fake_tool_leak)
     r_leak = client.post(

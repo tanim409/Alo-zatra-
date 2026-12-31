@@ -1,9 +1,9 @@
 from fastapi import HTTPException
-from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.chat.tools import ToolDef
 from app.models.lookup import Barrier
 from app.models.user import User
 from app.services import case_service
@@ -24,10 +24,8 @@ class RequiredDocsInput(BaseModel):
     )
 
 
-def build_family_tools(db: Session, user: User) -> list:
-    @tool("list_my_applications", args_schema=EmptyInput)
+def build_family_tools(db: Session, user: User) -> list[ToolDef]:
     def list_my_applications() -> list[dict]:
-        """List only the current family user's own applications (case codes and status)."""
         cases = case_service.list_cases(db, user, mine=True)
         return [
             {
@@ -39,9 +37,7 @@ def build_family_tools(db: Session, user: User) -> list:
             for c in cases
         ]
 
-    @tool("get_my_application_status", args_schema=CaseStatusInput)
     def get_my_application_status(case_code: str) -> dict:
-        """Get status, next step, and rejection reason for one of the current user's own applications."""
         try:
             case = case_service.get_case_by_code(
                 db, case_code.strip().upper(), viewer=user, enforce_visibility=True
@@ -69,9 +65,7 @@ def build_family_tools(db: Session, user: User) -> list:
             "link": f"/cases/{case.case_code}",
         }
 
-    @tool("get_required_documents", args_schema=RequiredDocsInput)
     def get_required_documents(barrier: str = "cost") -> dict:
-        """Get the document checklist from the database for a barrier."""
         b = db.scalar(select(Barrier).where(Barrier.code == barrier.strip().lower()))
         if not b:
             b = db.scalar(select(Barrier).where(Barrier.code == "cost"))
@@ -91,17 +85,35 @@ def build_family_tools(db: Session, user: User) -> list:
             "documents": docs,
         }
 
-    @tool("start_application", args_schema=EmptyInput)
     def start_application() -> dict:
-        """Return a link that opens the application form. Chat never collects child details."""
         return {
             "url": "/dashboard?tab=apply",
             "note": "Please open the application form using this link. Do not type private child details in chat.",
         }
 
     return [
-        list_my_applications,
-        get_my_application_status,
-        get_required_documents,
-        start_application,
+        ToolDef(
+            name="list_my_applications",
+            description="List only the current family user's own applications (case codes and status).",
+            args_schema=EmptyInput,
+            fn=list_my_applications,
+        ),
+        ToolDef(
+            name="get_my_application_status",
+            description="Get status, next step, and rejection reason for one of the current user's own applications.",
+            args_schema=CaseStatusInput,
+            fn=get_my_application_status,
+        ),
+        ToolDef(
+            name="get_required_documents",
+            description="Get the document checklist from the database for a barrier.",
+            args_schema=RequiredDocsInput,
+            fn=get_required_documents,
+        ),
+        ToolDef(
+            name="start_application",
+            description="Return a link that opens the application form. Chat never collects child details.",
+            args_schema=EmptyInput,
+            fn=start_application,
+        ),
     ]
