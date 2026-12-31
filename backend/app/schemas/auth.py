@@ -27,6 +27,12 @@ class DemoLoginRequest(BaseModel):
     role: UserRole
 
 
+class GoogleAuthRequest(BaseModel):
+    id_token: str = Field(min_length=10)
+    role: Literal["family", "supporter"] | None = None
+    password: str | None = None
+
+
 class UserOut(BaseModel):
     id: uuid.UUID
     email: str
@@ -41,6 +47,16 @@ class UserOut(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class GoogleAuthResponse(BaseModel):
+    status: Literal["authenticated", "needs_role", "needs_password"] = "authenticated"
+    access_token: str | None = None
+    token_type: str = "bearer"
+    user: UserOut | None = None
+    email: str | None = None
+    full_name: str | None = None
+    message_bn: str | None = None
 
 
 class TokenResponse(BaseModel):

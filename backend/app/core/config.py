@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = "groq"
     LLM_MODEL: str = "openai/gpt-oss-20b"
     LLM_API_KEY: str = ""
+    GOOGLE_CLIENT_ID: str = ""
+    REDIS_URL: str = ""
+    TRUSTED_PROXY_HEADER: str = ""
 
     @property
     def cors_origins_list(self) -> list[str]:

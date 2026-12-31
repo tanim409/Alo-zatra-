@@ -1,19 +1,150 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import type { UserRole } from '../types';
 
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (opts: {
+            client_id: string;
+            callback: (resp: { credential?: string }) => void;
+          }) => void;
+          renderButton: (el: HTMLElement, opts: Record<string, unknown>) => void;
+        };
+      };
+    };
+  }
+}
+
+const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || '';
+
 export function LoginPage() {
   const { t, lang } = useApp();
-  const { login, demoLogin } = useAuth();
+  const { login, demoLogin, googleLogin } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Google Sign-In state
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const [pendingGoogleToken, setPendingGoogleToken] = useState<string | null>(null);
+  const [googleStep, setGoogleStep] = useState<'none' | 'needs_role' | 'needs_password'>('none');
+  const [googleEmail, setGoogleEmail] = useState<string | null>(null);
+  const [googleRole, setGoogleRole] = useState<'family' | 'supporter'>('family');
+  const [googleLinkPassword, setGoogleLinkPassword] = useState('');
+  const [googleInfo, setGoogleInfo] = useState<string | null>(null);
+
+  const handleGoogleCredential = async (credential: string) => {
+    setError(null);
+    setGoogleInfo(null);
+    setSubmitting(true);
+    try {
+      const res = await googleLogin({ id_token: credential });
+      if (res.status === 'authenticated' && res.user) {
+        navigate(res.user.role === 'admin' ? '/admin' : '/dashboard');
+      } else if (res.status === 'needs_role') {
+        setPendingGoogleToken(credential);
+        setGoogleEmail(res.email || null);
+        setGoogleInfo(res.message_bn || null);
+        setGoogleStep('needs_role');
+      } else if (res.status === 'needs_password') {
+        setPendingGoogleToken(credential);
+        setGoogleEmail(res.email || null);
+        setGoogleInfo(res.message_bn || null);
+        setGoogleStep('needs_password');
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'গুগল দিয়ে লগইন করা যায়নি। আবার চেষ্টা করুন।'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || !googleBtnRef.current) return;
+
+    const initButton = () => {
+      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: (resp) => {
+          if (resp.credential) void handleGoogleCredential(resp.credential);
+        },
+      });
+      googleBtnRef.current.innerHTML = '';
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 320,
+        text: 'continue_with',
+      });
+    };
+
+    if (window.google?.accounts?.id) {
+      initButton();
+      return;
+    }
+
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      existing.addEventListener('load', initButton);
+      return () => existing.removeEventListener('load', initButton);
+    }
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = initButton;
+    document.head.appendChild(script);
+  }, []);
+
+  const handleCompleteGoogleRole = async () => {
+    if (!pendingGoogleToken) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await googleLogin({ id_token: pendingGoogleToken, role: googleRole });
+      if (res.status === 'authenticated' && res.user) {
+        navigate(res.user.role === 'admin' ? '/admin' : '/dashboard');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'গুগল নিবন্ধন ব্যর্থ হয়েছে।');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCompleteGoogleLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingGoogleToken) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await googleLogin({
+        id_token: pendingGoogleToken,
+        password: googleLinkPassword,
+      });
+      if (res.status === 'authenticated' && res.user) {
+        navigate(res.user.role === 'admin' ? '/admin' : '/dashboard');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'পাসওয়ার্ড ভুল হয়েছে।');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,7 +154,9 @@ export function LoginPage() {
       const loggedIn = await login(email, password);
       navigate(loggedIn.role === 'admin' ? '/admin' : '/dashboard');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed');
+      setError(
+        err instanceof Error ? err.message : 'ইমেইল অথবা পাসওয়ার্ড ভুল হয়েছে।'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -36,7 +169,7 @@ export function LoginPage() {
       const loggedIn = await demoLogin(role);
       navigate(loggedIn.role === 'admin' ? '/admin' : '/dashboard');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Demo login failed');
+      setError(err instanceof Error ? err.message : 'ডেমো লগইন ব্যর্থ হয়েছে।');
     } finally {
       setSubmitting(false);
     }
@@ -64,8 +197,8 @@ export function LoginPage() {
                 </p>
                 <p className="text-muted">
                   {lang === 'bn'
-                    ? 'স্কুল ও অনুমোদিত সংস্থা প্রতিটি শিশুর আবেদন যাচাই করে।'
-                    : 'Schools and verified organisations review every child application before listing.'}
+                    ? 'অ্যাডমিন প্রতিটি শিশুর আবেদন যাচাই করেন।'
+                    : 'Admins review every child application before listing.'}
                 </p>
               </div>
             </li>
@@ -91,19 +224,21 @@ export function LoginPage() {
                 <p className="text-muted">
                   {lang === 'bn'
                     ? 'ভর্তির পর প্রতি মাসে উপস্থিতি ও খাদ্য/উপকরণ সহায়তা ট্র্যাক করা হয়।'
-                    : 'Schools confirm admission and track monthly attendance with early 75% alerts.'}
+                    : 'Monthly attendance and food/item support are tracked with early 75% alerts.'}
                 </p>
               </div>
             </li>
           </ul>
         </section>
 
-        {/* Right column: Login form and demo buttons */}
+        {/* Right column: Login form, Google Sign-In, and demo buttons */}
         <section className="space-y-6">
           <div className="p-6 sm:p-8 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
             <h2 className="text-2xl font-bold mb-1">{t.navLogin}</h2>
             <p className="text-sm text-muted mb-6">
-              Sign in with your account or use a one-click synthetic demo role below.
+              {lang === 'bn'
+                ? 'ইমেইল বা গুগল অ্যাকাউন্ট দিয়ে প্রবেশ করুন।'
+                : 'Sign in with your account or use a one-click synthetic demo role below.'}
             </p>
 
             {error && (
@@ -113,6 +248,72 @@ export function LoginPage() {
               >
                 {error}
               </div>
+            )}
+
+            {googleStep === 'needs_role' && (
+              <div className="mb-4 p-4 rounded-xl border border-primary/30 bg-soft space-y-3">
+                <p className="text-xs text-text font-medium">
+                  {googleInfo || 'আপনার ভূমিকা বেছে নিন:'} ({googleEmail})
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setGoogleRole('family')}
+                    className={`touch-target px-3 py-2 rounded-[10px] border text-xs font-semibold ${
+                      googleRole === 'family'
+                        ? 'bg-primary text-white border-primary'
+                        : 'bg-card border-border text-text'
+                    }`}
+                  >
+                    {lang === 'bn' ? 'শিক্ষার্থী / পরিবার' : 'Student / Family'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGoogleRole('supporter')}
+                    className={`touch-target px-3 py-2 rounded-[10px] border text-xs font-semibold ${
+                      googleRole === 'supporter'
+                        ? 'bg-primary text-white border-primary'
+                        : 'bg-card border-border text-text'
+                    }`}
+                  >
+                    {lang === 'bn' ? 'সহায়তাকারী' : 'Supporter'}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleCompleteGoogleRole()}
+                  className="touch-target w-full px-4 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60"
+                >
+                  {lang === 'bn' ? 'গুগল দিয়ে অ্যাকাউন্ট তৈরি করুন' : 'Continue with Google'}
+                </button>
+              </div>
+            )}
+
+            {googleStep === 'needs_password' && (
+              <form
+                onSubmit={handleCompleteGoogleLink}
+                className="mb-4 p-4 rounded-xl border border-primary/30 bg-soft space-y-3"
+              >
+                <p className="text-xs text-text font-medium">
+                  {googleInfo} ({googleEmail})
+                </p>
+                <input
+                  type="password"
+                  required
+                  placeholder={lang === 'bn' ? 'আপনার বর্তমান পাসওয়ার্ড' : 'Your existing password'}
+                  value={googleLinkPassword}
+                  onChange={(e) => setGoogleLinkPassword(e.target.value)}
+                  className="touch-target w-full px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="touch-target w-full px-4 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60"
+                >
+                  {lang === 'bn' ? 'পাসওয়ার্ড যাচাই ও লিংক করুন' : 'Verify & Link Google'}
+                </button>
+              </form>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -152,6 +353,15 @@ export function LoginPage() {
                 {submitting ? 'Signing in...' : t.navLogin}
               </button>
             </form>
+
+            {GOOGLE_CLIENT_ID && (
+              <div className="mt-4 pt-4 border-t border-border flex flex-col items-center gap-2">
+                <p className="text-xs text-muted">
+                  {lang === 'bn' ? 'অথবা গুগল দিয়ে প্রবেশ করুন' : 'Or continue with Google'}
+                </p>
+                <div ref={googleBtnRef} />
+              </div>
+            )}
 
             <p className="mt-4 text-sm text-muted">
               New here?{' '}

@@ -2,11 +2,25 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { apiFetch, getStoredToken, setStoredToken } from '../lib/api';
 import type { TokenResponse, User, UserRole } from '../types';
 
+export interface GoogleAuthResult {
+  status: 'authenticated' | 'needs_role' | 'needs_password';
+  access_token?: string | null;
+  user?: User | null;
+  email?: string | null;
+  full_name?: string | null;
+  message_bn?: string | null;
+}
+
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
   demoLogin: (role: UserRole) => Promise<User>;
+  googleLogin: (payload: {
+    id_token: string;
+    role?: 'family' | 'supporter';
+    password?: string;
+  }) => Promise<GoogleAuthResult>;
   register: (payload: {
     email: string;
     password: string;
@@ -68,6 +82,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   };
 
+  const googleLogin = async (payload: {
+    id_token: string;
+    role?: 'family' | 'supporter';
+    password?: string;
+  }) => {
+    const res = await apiFetch<GoogleAuthResult>('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res.status === 'authenticated' && res.access_token && res.user) {
+      setStoredToken(res.access_token);
+      setUser(res.user);
+    }
+    return res;
+  };
+
   const register = async (payload: {
     email: string;
     password: string;
@@ -87,12 +117,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    void apiFetch('/auth/logout', { method: 'POST' }).catch(() => {});
     setStoredToken(null);
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, demoLogin, register, logout, refreshMe }}>
+    <AuthContext.Provider
+      value={{ user, loading, login, demoLogin, googleLogin, register, logout, refreshMe }}
+    >
       {children}
     </AuthContext.Provider>
   );

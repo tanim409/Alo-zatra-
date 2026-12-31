@@ -11,6 +11,7 @@ from app.chat.graph import run_chat_turn
 from app.chat.guardrails import validate_and_sanitize_input
 from app.core.database import get_db
 from app.core.deps import get_current_user
+from app.core.rate_limit import enforce_rate_limit
 from app.models.chat import ChatConversation, ChatMessage, ChatPendingAction
 from app.models.user import User
 
@@ -96,6 +97,12 @@ def post_chat_message(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    enforce_rate_limit(
+        f"rl:chat:{user.id}",
+        limit=10,
+        window_seconds=60,
+        message_bn="এক মিনিটে সর্বোচ্চ ১০টি বার্তা পাঠানো যাবে। একটু পরে আবার চেষ্টা করুন।",
+    )
     masked_input, refusal = validate_and_sanitize_input(
         db, user.id, req.message, role=user.role, lang=req.lang
     )

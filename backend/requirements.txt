@@ -13,3 +13,5 @@ httpx>=0.28.0
 pytest>=8.3.0
 langgraph>=0.2.50
 groq>=0.15.0
+google-auth>=2.35.0
+redis>=5.2.0

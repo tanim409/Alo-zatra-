@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import get_current_user, get_optional_user, require_roles
+from app.core.rate_limit import enforce_rate_limit
 from app.models.case import ChildCase
 from app.models.lookup import Barrier, District, NeedType
 from app.models.notification import Notification
@@ -229,6 +230,12 @@ def create_report(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    enforce_rate_limit(
+        f"rl:report:{user.id}",
+        limit=5,
+        window_seconds=3600,
+        message_bn="এক ঘণ্টায় সর্বোচ্চ ৫টি রিপোর্ট জমা দেওয়া যাবে। পরে আবার চেষ্টা করুন।",
+    )
     r = report_service.create_child_report(db, user, req)
     return ChildReportOut(
         id=r.id,
