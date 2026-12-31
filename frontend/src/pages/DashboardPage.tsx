@@ -126,7 +126,7 @@ function DashboardCaseCard({ item }: { item: CaseItem }) {
 
 export function DashboardPage() {
   const { t, lang, lookups, districtLabel, barrierLabel, needLabel } = useApp();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, demoLogin } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -478,15 +478,11 @@ export function DashboardPage() {
           : `Notifications${unreadCount ? ` (${unreadCount})` : ''}`,
       icon: <Bell className="w-4 h-4 shrink-0" />,
     },
-    ...(user.role === 'admin'
-      ? [
-          {
-            key: 'admin' as TabKey,
-            label: lang === 'bn' ? 'অ্যাডমিন' : 'Admin',
-            icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
-          },
-        ]
-      : []),
+    {
+      key: 'admin' as TabKey,
+      label: lang === 'bn' ? 'অ্যাডমিন' : 'Admin',
+      icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
+    },
   ];
 
   return (
@@ -1361,7 +1357,24 @@ export function DashboardPage() {
           </section>
         )}
         {/* TAB: ADMIN */}
-        {tab === 'admin' && user.role === 'admin' && <AdminConsole />}
+        {tab === 'admin' &&
+          (user.role === 'admin' ? (
+            <AdminConsole />
+          ) : (
+            <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-3">
+              <h2 className="text-lg font-bold">Admin Console</h2>
+              <p className="text-sm text-muted">
+                You are currently signed in as <strong>{user.role}</strong>. Switch to the Admin account to view and manage the Admin section.
+              </p>
+              <button
+                type="button"
+                onClick={() => void demoLogin('admin')}
+                className="touch-target px-5 py-2.5 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover transition"
+              >
+                Switch to Demo Admin
+              </button>
+            </section>
+          ))}
       </div>
     </div>
   );
