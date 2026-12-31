@@ -36,22 +36,6 @@ export function CaseDetailPage() {
 
   const fromAdmin = searchParams.get('from') === 'admin' || user?.role === 'admin';
   const adminReturnTab = searchParams.get('tab') || 'verification';
-  const backTo = fromAdmin
-    ? `/admin?tab=${adminReturnTab}`
-    : user?.role === 'family'
-    ? '/dashboard'
-    : user?.role === 'supporter'
-    ? '/dashboard'
-    : '/cases';
-  const backLabel = fromAdmin
-    ? lang === 'bn'
-      ? 'অ্যাডমিন প্যানেলে ফিরুন'
-      : 'Back to Admin'
-    : user?.role === 'family' || user?.role === 'supporter'
-    ? lang === 'bn'
-      ? 'ড্যাশবোর্ডে ফিরুন'
-      : 'Back to Dashboard'
-    : 'Back to Cases';
 
   const [item, setItem] = useState<CaseItem | null>(null);
   const [foodPledges, setFoodPledges] = useState<FoodPledge[]>([]);
@@ -164,8 +148,60 @@ export function CaseDetailPage() {
   const isChildWorking =
     item.primary_barrier === 'child_working' || item.barriers.includes('child_working');
 
+  const monthlyTotal = item.needs
+    .filter((n) => n.frequency === 'monthly')
+    .reduce((acc, n) => acc + Number(n.amount_required), 0);
+  const oneTimeTotal = item.needs
+    .filter((n) => n.frequency !== 'monthly')
+    .reduce((acc, n) => acc + Number(n.amount_required), 0);
+  const displayMonthlyCost =
+    monthlyTotal > 0 ? monthlyTotal : Number(item.estimated_monthly_cost || 0);
+
+  const crumbRoot = fromAdmin
+    ? { label: lang === 'bn' ? 'অ্যাডমিন' : 'Admin', to: `/admin?tab=${adminReturnTab}` }
+    : user
+    ? { label: lang === 'bn' ? 'ড্যাশবোর্ড' : 'Dashboard', to: '/dashboard' }
+    : { label: lang === 'bn' ? 'সকল কেস' : 'Cases', to: '/cases' };
+
+  const crumbSection = fromAdmin
+    ? {
+        label:
+          adminReturnTab === 'verification'
+            ? lang === 'bn'
+              ? 'যাচাই'
+              : 'Verification'
+            : lang === 'bn'
+            ? 'সকল কেস'
+            : 'All cases',
+        to: `/admin?tab=${adminReturnTab}`,
+      }
+    : user?.role === 'supporter'
+    ? item.responsible_supporter_id === user.id
+      ? { label: lang === 'bn' ? 'খোঁজখবর' : 'Track', to: '/dashboard?tab=track' }
+      : { label: lang === 'bn' ? 'যাচাইকৃত' : 'Verified', to: '/dashboard?tab=verified' }
+    : user?.role === 'family'
+    ? { label: lang === 'bn' ? 'আমার আবেদন' : 'My application', to: '/dashboard?tab=work' }
+    : null;
+
   return (
-    <div className="py-10 space-y-8">
+    <div className="py-8 space-y-8">
+      {/* Breadcrumb under navbar */}
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-sm text-muted">
+        <Link to={crumbRoot.to} className="hover:text-primary underline font-medium">
+          {crumbRoot.label}
+        </Link>
+        {crumbSection && (
+          <>
+            <span aria-hidden="true">&gt;</span>
+            <Link to={crumbSection.to} className="hover:text-primary underline font-medium">
+              {crumbSection.label}
+            </Link>
+          </>
+        )}
+        <span aria-hidden="true">&gt;</span>
+        <span className="font-mono font-semibold text-text">{item.case_code}</span>
+      </nav>
+
       {/* Header */}
       <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -180,15 +216,6 @@ export function CaseDetailPage() {
             {districtLabel(item.district)}
             {item.upazila ? ` (${item.upazila})` : ''} • {barrierLabel(item.primary_barrier)}
           </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Link
-            to={backTo}
-            className="touch-target px-4 py-2 rounded-2xl border border-border bg-bg text-sm font-medium inline-flex items-center hover:bg-soft transition"
-          >
-            {backLabel}
-          </Link>
         </div>
       </div>
 
@@ -388,9 +415,7 @@ export function CaseDetailPage() {
           <div>
             <p className="text-xs text-muted">Estimated monthly cost</p>
             <p className="font-medium text-primary">
-              {item.estimated_monthly_cost
-                ? `৳${Number(item.estimated_monthly_cost).toLocaleString()} / month`
-                : 'Not specified'}
+              {`৳${displayMonthlyCost.toLocaleString()} / month`}
             </p>
           </div>
           {(item.verified_by_label || item.verified_at) && (
@@ -573,9 +598,7 @@ export function CaseDetailPage() {
           <div className="p-3.5 rounded-xl bg-card border border-border">
             <p className="text-xs text-muted">Monthly cost</p>
             <p className="font-bold text-primary mt-0.5">
-              {item.estimated_monthly_cost
-                ? `৳${Number(item.estimated_monthly_cost).toLocaleString()} / month`
-                : '৳1,200 – ৳2,500 / month (est.)'}
+              {`৳${displayMonthlyCost.toLocaleString()} / month`}
             </p>
           </div>
           <div className="p-3.5 rounded-xl bg-card border border-border">
@@ -1818,6 +1841,40 @@ export function CaseDetailPage() {
           </>
         );
       })()}
+
+      {/* Sticky bottom bar for Supporters */}
+      {user?.role === 'supporter' && item.status === 'verified' && (
+        <div className="sticky bottom-4 z-30 p-4 rounded-2xl border border-primary/30 bg-card/95 backdrop-blur-xs shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-4 text-sm">
+            <div>
+              <span className="text-xs text-muted block">
+                {lang === 'bn' ? 'মাসিক মোট' : 'Monthly total'}
+              </span>
+              <strong className="text-primary">৳{monthlyTotal.toLocaleString()}/mo</strong>
+            </div>
+            <div>
+              <span className="text-xs text-muted block">
+                {lang === 'bn' ? 'এককালীন মোট' : 'One-time total'}
+              </span>
+              <strong className="text-text">৳{oneTimeTotal.toLocaleString()}</strong>
+            </div>
+          </div>
+
+          {!myRespReq && item.responsibility_status !== 'approved' ? (
+            <button
+              type="button"
+              onClick={() => setShowRespModal(true)}
+              className="touch-target px-5 py-2.5 rounded-[10px] bg-primary text-white text-sm font-semibold hover:bg-primary-hover transition shrink-0"
+            >
+              {lang === 'bn' ? 'দায়িত্ব নিন' : 'Take responsibility'}
+            </button>
+          ) : (
+            <span className="px-3 py-1.5 rounded-full bg-soft text-primary text-xs font-semibold capitalize">
+              {myRespReq ? `Request ${myRespReq.status}` : 'Responsibility assigned'}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Floating toast so action feedback is visible anywhere on the page */}
       {(actionMsg || actionErr) && (
