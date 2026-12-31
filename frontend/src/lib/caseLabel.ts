@@ -1,18 +1,23 @@
 import type { CaseItem, UserRole } from '../types';
 
 export function getCaseDisplayLabel(
-  item: Pick<CaseItem, 'case_code' | 'child_name' | 'age' | 'gender' | 'target_class' | 'district' | 'upazila'>,
+  item: Pick<
+    CaseItem,
+    'case_code' | 'child_name' | 'address' | 'age' | 'gender' | 'target_class' | 'district' | 'upazila'
+  >,
   role: UserRole | undefined,
   lang: 'bn' | 'en',
   districtLabel: (code: string) => string
 ): string {
+  const area = item.address || item.upazila || districtLabel(item.district);
+
   if (item.child_name) {
     if (role === 'family') {
       return lang === 'bn'
-        ? `${item.child_name}-এর আবেদন`
-        : `${item.child_name}'s Application`;
+        ? `${item.child_name}-এর আবেদন • ${area}`
+        : `${item.child_name}'s Application • ${area}`;
     }
-    return item.child_name;
+    return `${item.child_name} • ${area}`;
   }
 
   const genderText =
@@ -23,7 +28,6 @@ export function getCaseDisplayLabel(
       : lang === 'bn'
       ? 'ছেলে'
       : 'boy';
-  const area = item.upazila || districtLabel(item.district);
 
   return lang === 'bn'
     ? `${item.age} বছরের ${genderText}, ${item.target_class}, ${area}`

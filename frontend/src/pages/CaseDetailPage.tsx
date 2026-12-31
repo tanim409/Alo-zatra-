@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
   BookOpen,
   CheckCircle2,
   GraduationCap,
@@ -31,6 +32,7 @@ import type {
 
 export function CaseDetailPage() {
   const { code } = useParams<{ code: string }>();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { t, lang, lookups, districtLabel, barrierLabel, needLabel } = useApp();
   const { user } = useAuth();
@@ -195,24 +197,27 @@ export function CaseDetailPage() {
 
   const displayLabel = getCaseDisplayLabel(item, user?.role, lang, districtLabel);
 
+  const fallbackBackTo = crumbSection?.to || crumbRoot.to;
+
   return (
     <div className="py-8 space-y-8">
-      {/* Breadcrumb under navbar */}
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-sm text-muted">
-        <Link to={crumbRoot.to} className="hover:text-primary underline font-medium">
-          {crumbRoot.label}
-        </Link>
-        {crumbSection && (
-          <>
-            <span aria-hidden="true">&gt;</span>
-            <Link to={crumbSection.to} className="hover:text-primary underline font-medium">
-              {crumbSection.label}
-            </Link>
-          </>
-        )}
-        <span aria-hidden="true">&gt;</span>
-        <span className="font-semibold text-text">{displayLabel}</span>
-      </nav>
+      {/* Stack-based Back button under navbar */}
+      <div>
+        <button
+          type="button"
+          onClick={() => {
+            if (window.history.length > 1) {
+              navigate(-1);
+            } else {
+              navigate(fallbackBackTo);
+            }
+          }}
+          className="touch-target inline-flex items-center gap-2 px-4 py-2 rounded-[10px] border border-border bg-card text-sm font-medium text-text hover:bg-soft hover:text-primary transition"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>{lang === 'bn' ? 'পেছনে যান' : 'Back'}</span>
+        </button>
+      </div>
 
       {/* Header */}
       <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
