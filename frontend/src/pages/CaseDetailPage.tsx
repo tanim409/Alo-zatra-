@@ -18,6 +18,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
+import { formatRefCode, getCaseDisplayLabel } from '../lib/caseLabel';
 import type {
   AttendanceRecord,
   CaseConfirmation,
@@ -183,6 +184,8 @@ export function CaseDetailPage() {
     ? { label: lang === 'bn' ? 'আমার আবেদন' : 'My application', to: '/dashboard?tab=work' }
     : null;
 
+  const displayLabel = getCaseDisplayLabel(item, user?.role, lang, districtLabel);
+
   return (
     <div className="py-8 space-y-8">
       {/* Breadcrumb under navbar */}
@@ -199,18 +202,21 @@ export function CaseDetailPage() {
           </>
         )}
         <span aria-hidden="true">&gt;</span>
-        <span className="font-mono font-semibold text-text">{item.case_code}</span>
+        <span className="font-semibold text-text">{displayLabel}</span>
       </nav>
 
       {/* Header */}
       <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-3 mb-2">
-            <h1 className="text-2xl font-bold font-mono text-primary">
-              {item.case_code}
+          <div className="flex flex-wrap items-center gap-3 mb-1">
+            <h1 className="text-2xl font-bold text-primary">
+              {displayLabel}
             </h1>
             <StatusBadge status={item.status} />
           </div>
+          <p className="font-mono text-xs text-muted mb-2">
+            {formatRefCode(item.case_code, lang)}
+          </p>
           <p className="text-sm text-muted">
             {t.ageLabel}: {item.age} {t.years} • {item.target_class} •{' '}
             {districtLabel(item.district)}

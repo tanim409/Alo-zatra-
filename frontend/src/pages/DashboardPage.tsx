@@ -20,6 +20,7 @@ import { SupporterTrackCard, type TrackBundle } from '../components/SupporterTra
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
+import { formatRefCode, getCaseDisplayLabel } from '../lib/caseLabel';
 import type {
   AttendanceRecord,
   CaseConfirmation,
@@ -92,7 +93,9 @@ function FriendlyEmpty({
 }
 
 function DashboardCaseCard({ item }: { item: CaseItem }) {
-  const { t, districtLabel, barrierLabel } = useApp();
+  const { t, lang, districtLabel, barrierLabel } = useApp();
+  const { user } = useAuth();
+  const titleLabel = getCaseDisplayLabel(item, user?.role, lang, districtLabel);
   const totalReq = item.needs.reduce((acc, n) => acc + Number(n.amount_required), 0);
   const totalPledged = item.needs.reduce((acc, n) => acc + Number(n.amount_pledged), 0);
   const pct = totalReq > 0 ? Math.min(100, Math.round((totalPledged / totalReq) * 100)) : 0;
@@ -100,8 +103,13 @@ function DashboardCaseCard({ item }: { item: CaseItem }) {
   return (
     <article className="flex flex-col justify-between p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] hover:border-primary/40 transition">
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-sm font-semibold text-primary">{item.case_code}</span>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-primary leading-snug">{titleLabel}</h3>
+            <p className="font-mono text-[11px] text-muted mt-0.5">
+              {formatRefCode(item.case_code, lang)}
+            </p>
+          </div>
           <StatusBadge status={item.status} />
         </div>
 
@@ -656,15 +664,17 @@ export function DashboardPage() {
                     key={c.id}
                     className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-2.5"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-sm font-semibold text-primary">
-                        {c.case_code}
-                      </span>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-base font-bold text-primary leading-snug">
+                          {districtLabel(c.district)} • {c.target_class}
+                        </h3>
+                        <p className="font-mono text-[11px] text-muted mt-0.5">
+                          {formatRefCode(c.case_code, lang)}
+                        </p>
+                      </div>
                       <StatusBadge status="submitted" />
                     </div>
-                    <p className="text-sm font-medium text-text">
-                      {districtLabel(c.district)} • {c.target_class}
-                    </p>
                     <p className="text-xs text-muted">{barrierLabel(c.primary_barrier)}</p>
                     <p className="text-[11px] text-muted pt-1 border-t border-border">
                       {lang === 'bn' ? 'অ্যাডমিনের যাচাই বাকি' : 'Awaiting admin verification'}
@@ -1393,30 +1403,49 @@ export function DashboardPage() {
               />
             ) : (
               <ul className="space-y-3">
-                {notifications.map((n) => (
-                  <li
-                    key={n.id}
-                    className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm shadow-[0_1px_3px_rgba(23,32,29,0.05)] ${
-                      n.is_read
-                        ? 'border-border bg-card text-muted'
-                        : 'border-primary/30 bg-soft text-text'
-                    }`}
-                  >
-                    <div>
-                      <p className="font-semibold">{n.title}</p>
-                      <p className="text-xs mt-0.5">{n.message}</p>
-                    </div>
-                    {!n.is_read && (
-                      <button
-                        type="button"
-                        onClick={() => void markNotifRead(n.id)}
-                        className="touch-target px-3.5 py-1.5 rounded-[10px] border border-primary text-primary text-xs font-medium hover:bg-card transition shrink-0"
-                      >
-                        {lang === 'bn' ? 'পঠিত' : 'Mark read'}
-                      </button>
-                    )}
-                  </li>
-                ))}
+                {notifications.map((n) => {
+                  const matched = [...myCases, ...allCases].find((c) => c.id === n.case_id);
+                  const friendlyLabel = matched
+                    ? getCaseDisplayLabel(matched, user.role, lang, districtLabel)
+                    : null;
+                  const displayTitle =
+                    matched && friendlyLabel
+                      ? n.title.replace(matched.case_code, friendlyLabel)
+                      : n.title;
+                  const displayMessage =
+                    matched && friendlyLabel
+                      ? n.message.replace(matched.case_code, friendlyLabel)
+                      : n.message;
+                  return (
+                    <li
+                      key={n.id}
+                      className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm shadow-[0_1px_3px_rgba(23,32,29,0.05)] ${
+                        n.is_read
+                          ? 'border-border bg-card text-muted'
+                          : 'border-primary/30 bg-soft text-text'
+                      }`}
+                    >
+                      <div>
+                        <p className="font-semibold">{displayTitle}</p>
+                        <p className="text-xs mt-0.5">{displayMessage}</p>
+                        {matched && (
+                          <p className="font-mono text-[11px] text-muted mt-1">
+                            {formatRefCode(matched.case_code, lang)}
+                          </p>
+                        )}
+                      </div>
+                      {!n.is_read && (
+                        <button
+                          type="button"
+                          onClick={() => void markNotifRead(n.id)}
+                          className="touch-target px-3.5 py-1.5 rounded-[10px] border border-primary text-primary text-xs font-medium hover:bg-card transition shrink-0"
+                        >
+                          {lang === 'bn' ? 'পঠিত' : 'Mark read'}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>

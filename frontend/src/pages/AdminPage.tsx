@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, LoadingState } from '../components/StateViews';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
+import { formatRefCode, getCaseDisplayLabel } from '../lib/caseLabel';
 import type {
   AttendanceRecord,
   CaseConfirmation,
@@ -367,11 +368,14 @@ export function AdminConsole() {
                     className="p-4 rounded-xl border border-border bg-bg hover:border-primary/50 hover:bg-soft/30 cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition"
                   >
                     <div className="text-sm">
-                      <span className="font-mono font-bold text-primary underline">
-                        {c.case_code}
-                      </span>{' '}
-                      • Age {c.age} • {c.target_class} • {districtLabel(c.district)}
-                      {c.upazila ? ` (${c.upazila})` : ''}
+                      <span className="font-bold text-primary underline">
+                        {getCaseDisplayLabel(c, 'admin', lang, districtLabel)}
+                      </span>
+                      <span className="block font-mono text-[11px] text-muted mt-0.5">
+                        {formatRefCode(c.case_code, lang)} • Age {c.age} • {c.target_class} •{' '}
+                        {districtLabel(c.district)}
+                        {c.upazila ? ` (${c.upazila})` : ''}
+                      </span>
                     </div>
                     <div
                       className="flex gap-2 shrink-0"

@@ -1,19 +1,26 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen, MapPin } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
+import { formatRefCode, getCaseDisplayLabel } from '../lib/caseLabel';
 import type { CaseItem } from '../types';
 import { StatusBadge } from './StatusBadge';
 
 export function CaseCard({ item }: { item: CaseItem }) {
-  const { t, districtLabel, barrierLabel, needLabel } = useApp();
+  const { t, lang, districtLabel, barrierLabel, needLabel } = useApp();
+  const { user } = useAuth();
+  const titleLabel = getCaseDisplayLabel(item, user?.role, lang, districtLabel);
 
   return (
     <article className="flex flex-col justify-between p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] hover:border-primary/40 transition">
       <div>
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <span className="font-mono text-sm font-semibold text-primary">
-            {item.case_code}
-          </span>
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <h3 className="text-base font-bold text-primary leading-snug">{titleLabel}</h3>
+            <p className="font-mono text-[11px] text-muted mt-0.5">
+              {formatRefCode(item.case_code, lang)}
+            </p>
+          </div>
           <StatusBadge status={item.status} />
         </div>
 

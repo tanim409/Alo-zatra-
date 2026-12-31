@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Clock, Upload, Utensils } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
+import { formatRefCode, getCaseDisplayLabel } from '../lib/caseLabel';
 import { StatusBadge } from './StatusBadge';
 import type {
   AttendanceRecord,
@@ -27,7 +29,9 @@ export function SupporterTrackCard({
   onReload: () => Promise<void>;
 }) {
   const { lang, districtLabel, barrierLabel } = useApp();
+  const { user } = useAuth();
   const isBn = lang === 'bn';
+  const titleLabel = getCaseDisplayLabel(item, user?.role, lang, districtLabel);
 
   const [confType, setConfType] = useState<'admission' | 'fees'>(
     item.status === 'accepted' ? 'admission' : 'fees'
@@ -129,12 +133,12 @@ export function SupporterTrackCard({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Link
               to={`/cases/${item.case_code}`}
-              className="font-mono text-base font-bold text-primary underline"
+              className="text-base font-bold text-primary underline"
             >
-              {item.case_code}
+              {titleLabel}
             </Link>
             <StatusBadge status={item.status} />
             {hasLowAttendance && (
@@ -144,6 +148,9 @@ export function SupporterTrackCard({
               </span>
             )}
           </div>
+          <p className="font-mono text-[11px] text-muted mt-0.5">
+            {formatRefCode(item.case_code, lang)}
+          </p>
           <p className="text-xs text-muted mt-1">
             {districtLabel(item.district)} • {item.target_class} • {barrierLabel(item.primary_barrier)}
           </p>
