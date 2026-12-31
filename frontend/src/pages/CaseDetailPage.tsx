@@ -5,6 +5,7 @@ import {
   BookOpen,
   CheckCircle2,
   GraduationCap,
+  Loader2,
   Lock,
   Package,
   Receipt,
@@ -37,6 +38,7 @@ export function CaseDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
 
   // Forms state
   const [pledgeAmounts, setPledgeAmounts] = useState<Record<string, string>>({});
@@ -77,15 +79,18 @@ export function CaseDetailPage() {
     void loadAll();
   }, [code, user?.id]);
 
-  const runAction = async (fn: () => Promise<void>, successText: string) => {
+  const runAction = async (key: string, fn: () => Promise<void>, successText: string) => {
     setActionErr(null);
     setActionMsg(null);
+    setBusyKey(key);
     try {
       await fn();
       setActionMsg(successText);
       await loadAll();
     } catch (err) {
       setActionErr(err instanceof Error ? err.message : 'Action failed');
+    } finally {
+      setBusyKey(null);
     }
   };
 
@@ -427,18 +432,26 @@ export function CaseDetailPage() {
                           />
                           <button
                             type="button"
+                            disabled={busyKey !== null}
                             onClick={() =>
-                              void runAction(async () => {
-                                const amt = Number(pledgeAmounts[n.id] || remaining);
-                                await apiFetch(`/cases/${item.case_code}/pledges`, {
-                                  method: 'POST',
-                                  body: JSON.stringify({ need_id: n.id, amount: amt }),
-                                });
-                              }, 'Support pledge recorded.')
+                              void runAction(
+                                `pledge-${n.id}`,
+                                async () => {
+                                  const amt = Number(pledgeAmounts[n.id] || remaining);
+                                  await apiFetch(`/cases/${item.case_code}/pledges`, {
+                                    method: 'POST',
+                                    body: JSON.stringify({ need_id: n.id, amount: amt }),
+                                  });
+                                },
+                                'Support pledge recorded.'
+                              )
                             }
-                            className="touch-target px-3.5 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                            className="touch-target inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
                           >
-                            Support this
+                            {busyKey === `pledge-${n.id}` && (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            )}
+                            <span>{busyKey === `pledge-${n.id}` ? 'Saving...' : 'Support this'}</span>
                           </button>
                         </div>
                       )}
@@ -541,17 +554,23 @@ export function CaseDetailPage() {
               />
               <button
                 type="button"
+                disabled={busyKey !== null}
                 onClick={() =>
-                  void runAction(async () => {
-                    await apiFetch(`/cases/${item.case_code}/responsibility`, {
-                      method: 'POST',
-                      body: JSON.stringify({ note: respNote || null }),
-                    });
-                  }, 'Responsibility request submitted for admin approval.')
+                  void runAction(
+                    'resp-req',
+                    async () => {
+                      await apiFetch(`/cases/${item.case_code}/responsibility`, {
+                        method: 'POST',
+                        body: JSON.stringify({ note: respNote || null }),
+                      });
+                    },
+                    'Responsibility request submitted for admin approval.'
+                  )
                 }
-                className="touch-target px-5 py-2.5 rounded-2xl bg-primary text-white text-sm font-medium"
+                className="touch-target inline-flex items-center gap-1.5 px-5 py-2.5 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
               >
-                Request Responsibility
+                {busyKey === 'resp-req' && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{busyKey === 'resp-req' ? 'Submitting...' : 'Request Responsibility'}</span>
               </button>
             </div>
           </section>
@@ -565,49 +584,67 @@ export function CaseDetailPage() {
               {item.status === 'accepted' && (
                 <button
                   type="button"
+                  disabled={busyKey !== null}
                   onClick={() =>
-                    void runAction(async () => {
-                      await apiFetch(`/cases/${item.case_code}/school-confirm`, {
-                        method: 'POST',
-                        body: JSON.stringify({ action: 'confirm_admission' }),
-                      });
-                    }, 'Admission confirmed.')
+                    void runAction(
+                      'confirm-adm',
+                      async () => {
+                        await apiFetch(`/cases/${item.case_code}/school-confirm`, {
+                          method: 'POST',
+                          body: JSON.stringify({ action: 'confirm_admission' }),
+                        });
+                      },
+                      'Admission confirmed.'
+                    )
                   }
-                  className="touch-target px-4 py-2 rounded-2xl bg-primary text-white text-sm font-medium"
+                  className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
                 >
-                  Confirm Admission
+                  {busyKey === 'confirm-adm' && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Confirm Admission</span>
                 </button>
               )}
               {item.status === 'admitted' && (
                 <button
                   type="button"
+                  disabled={busyKey !== null}
                   onClick={() =>
-                    void runAction(async () => {
-                      await apiFetch(`/cases/${item.case_code}/school-confirm`, {
-                        method: 'POST',
-                        body: JSON.stringify({ action: 'confirm_fees' }),
-                      });
-                    }, 'Fee receipt confirmed.')
+                    void runAction(
+                      'confirm-fees',
+                      async () => {
+                        await apiFetch(`/cases/${item.case_code}/school-confirm`, {
+                          method: 'POST',
+                          body: JSON.stringify({ action: 'confirm_fees' }),
+                        });
+                      },
+                      'Fee receipt confirmed.'
+                    )
                   }
-                  className="touch-target px-4 py-2 rounded-2xl bg-primary text-white text-sm font-medium"
+                  className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
                 >
-                  Confirm Fee Receipt
+                  {busyKey === 'confirm-fees' && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Confirm Fee Receipt</span>
                 </button>
               )}
               {(item.status === 'admitted' || item.status === 'fees_paid') && (
                 <button
                   type="button"
+                  disabled={busyKey !== null}
                   onClick={() =>
-                    void runAction(async () => {
-                      await apiFetch(`/cases/${item.case_code}/school-confirm`, {
-                        method: 'POST',
-                        body: JSON.stringify({ action: 'complete' }),
-                      });
-                    }, 'Case marked completed.')
+                    void runAction(
+                      'confirm-complete',
+                      async () => {
+                        await apiFetch(`/cases/${item.case_code}/school-confirm`, {
+                          method: 'POST',
+                          body: JSON.stringify({ action: 'complete' }),
+                        });
+                      },
+                      'Case marked completed.'
+                    )
                   }
-                  className="touch-target px-4 py-2 rounded-2xl border border-primary text-primary text-sm font-medium"
+                  className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] border border-primary text-primary text-sm font-medium hover:bg-soft disabled:opacity-60 transition"
                 >
-                  Mark Completed
+                  {busyKey === 'confirm-complete' && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Mark Completed</span>
                 </button>
               )}
             </div>
@@ -651,19 +688,24 @@ export function CaseDetailPage() {
                         {(user?.id === fp.supporter_id || user?.role === 'admin') && (
                           <button
                             type="button"
+                            disabled={busyKey !== null}
                             onClick={() =>
-                              void runAction(async () => {
-                                await apiFetch(`/food-deliveries/${d.id}`, {
-                                  method: 'PATCH',
-                                  body: JSON.stringify({
-                                    status: d.status === 'delivered' ? 'pending' : 'delivered',
-                                  }),
-                                });
-                              }, 'Delivery status updated.')
+                              void runAction(
+                                `del-${d.id}`,
+                                async () => {
+                                  await apiFetch(`/food-deliveries/${d.id}`, {
+                                    method: 'PATCH',
+                                    body: JSON.stringify({
+                                      status: d.status === 'delivered' ? 'pending' : 'delivered',
+                                    }),
+                                  });
+                                },
+                                'Delivery status updated.'
+                              )
                             }
-                            className="underline text-primary font-medium"
+                            className="px-2.5 py-1 rounded-[10px] border border-primary/40 text-primary font-medium hover:bg-soft disabled:opacity-60 transition"
                           >
-                            Toggle
+                            {busyKey === `del-${d.id}` ? '...' : 'Toggle'}
                           </button>
                         )}
                       </div>
@@ -698,20 +740,26 @@ export function CaseDetailPage() {
               </div>
               <button
                 type="button"
+                disabled={busyKey !== null}
                 onClick={() =>
-                  void runAction(async () => {
-                    await apiFetch(`/cases/${item.case_code}/food-pledges`, {
-                      method: 'POST',
-                      body: JSON.stringify({
-                        items_description: foodItems,
-                        months_count: Number(foodMonths),
-                      }),
-                    });
-                  }, 'Food support pledge recorded.')
+                  void runAction(
+                    'food-pledge',
+                    async () => {
+                      await apiFetch(`/cases/${item.case_code}/food-pledges`, {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          items_description: foodItems,
+                          months_count: Number(foodMonths),
+                        }),
+                      });
+                    },
+                    'Food support pledge recorded.'
+                  )
                 }
-                className="touch-target px-4 py-2 rounded-2xl bg-primary text-white text-xs font-medium"
+                className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
               >
-                Record Food Pledge
+                {busyKey === 'food-pledge' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{busyKey === 'food-pledge' ? 'Saving...' : 'Record Food Pledge'}</span>
               </button>
             </div>
           )}
@@ -741,21 +789,26 @@ export function CaseDetailPage() {
                       <button
                         key={st}
                         type="button"
+                        disabled={busyKey !== null}
                         onClick={() =>
-                          void runAction(async () => {
-                            await apiFetch(`/tasks/${task.id}`, {
-                              method: 'PATCH',
-                              body: JSON.stringify({ status: st }),
-                            });
-                          }, 'Task updated.')
+                          void runAction(
+                            `task-${task.id}-${st}`,
+                            async () => {
+                              await apiFetch(`/tasks/${task.id}`, {
+                                method: 'PATCH',
+                                body: JSON.stringify({ status: st }),
+                              });
+                            },
+                            'Task updated.'
+                          )
                         }
-                        className={`px-2.5 py-1 rounded-lg text-xs border ${
+                        className={`px-2.5 py-1 rounded-[10px] text-xs border transition disabled:opacity-60 ${
                           task.status === st
                             ? 'bg-primary text-white border-primary'
-                            : 'bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] border-border'
+                            : 'bg-card border-border hover:bg-soft hover:border-primary/40'
                         }`}
                       >
-                        {st}
+                        {busyKey === `task-${task.id}-${st}` ? '...' : st}
                       </button>
                     ))}
                   </div>
@@ -862,21 +915,27 @@ export function CaseDetailPage() {
             </div>
             <button
               type="button"
+              disabled={busyKey !== null}
               onClick={() =>
-                void runAction(async () => {
-                  await apiFetch(`/cases/${item.case_code}/attendance`, {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      month: attMonth,
-                      days_open: Number(attOpen),
-                      days_present: Number(attPresent),
-                    }),
-                  });
-                }, 'Attendance recorded.')
+                void runAction(
+                  'save-att',
+                  async () => {
+                    await apiFetch(`/cases/${item.case_code}/attendance`, {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        month: attMonth,
+                        days_open: Number(attOpen),
+                        days_present: Number(attPresent),
+                      }),
+                    });
+                  },
+                  'Attendance recorded.'
+                )
               }
-              className="touch-target px-4 py-2 rounded-2xl bg-primary text-white text-xs font-medium"
+              className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
             >
-              Save Attendance
+              {busyKey === 'save-att' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{busyKey === 'save-att' ? 'Saving...' : 'Save Attendance'}</span>
             </button>
           </div>
         )}
@@ -924,29 +983,39 @@ export function CaseDetailPage() {
                     <div className="flex gap-2">
                       <button
                         type="button"
+                        disabled={busyKey !== null}
                         onClick={() =>
-                          void runAction(async () => {
-                            await apiFetch(`/admin/transfers/${tr.id}/review`, {
-                              method: 'POST',
-                              body: JSON.stringify({ decision: 'approve' }),
-                            });
-                          }, 'Transfer approved.')
+                          void runAction(
+                            `tr-app-${tr.id}`,
+                            async () => {
+                              await apiFetch(`/admin/transfers/${tr.id}/review`, {
+                                method: 'POST',
+                                body: JSON.stringify({ decision: 'approve' }),
+                              });
+                            },
+                            'Transfer approved.'
+                          )
                         }
-                        className="px-3 py-1.5 rounded-lg bg-primary text-white text-xs"
+                        className="px-3 py-1.5 rounded-[10px] bg-primary text-white text-xs hover:bg-primary-hover disabled:opacity-60 transition"
                       >
                         Approve
                       </button>
                       <button
                         type="button"
+                        disabled={busyKey !== null}
                         onClick={() =>
-                          void runAction(async () => {
-                            await apiFetch(`/admin/transfers/${tr.id}/review`, {
-                              method: 'POST',
-                              body: JSON.stringify({ decision: 'reject' }),
-                            });
-                          }, 'Transfer rejected.')
+                          void runAction(
+                            `tr-rej-${tr.id}`,
+                            async () => {
+                              await apiFetch(`/admin/transfers/${tr.id}/review`, {
+                                method: 'POST',
+                                body: JSON.stringify({ decision: 'reject' }),
+                              });
+                            },
+                            'Transfer rejected.'
+                          )
                         }
-                        className="px-3 py-1.5 rounded-lg border border-[#F5C2C2] text-[#8F2424] text-xs"
+                        className="px-3 py-1.5 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs hover:bg-[#FDECEC] disabled:opacity-60 transition"
                       >
                         Reject
                       </button>
@@ -981,24 +1050,54 @@ export function CaseDetailPage() {
             </div>
             <button
               type="button"
+              disabled={busyKey !== null}
               onClick={() =>
-                void runAction(async () => {
-                  await apiFetch(`/cases/${item.case_code}/transfers`, {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      to_district: transferDistrict,
-                      reason: transferReason || 'Family relocation',
-                    }),
-                  });
-                  setTransferReason('');
-                }, 'Transfer requested.')
+                void runAction(
+                  'req-transfer',
+                  async () => {
+                    await apiFetch(`/cases/${item.case_code}/transfers`, {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        to_district: transferDistrict,
+                        reason: transferReason || 'Family relocation',
+                      }),
+                    });
+                    setTransferReason('');
+                  },
+                  'Transfer requested.'
+                )
               }
-              className="touch-target px-4 py-2 rounded-2xl border border-primary text-primary text-xs font-medium"
+              className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] border border-primary text-primary text-xs font-medium hover:bg-soft disabled:opacity-60 transition"
             >
-              Submit Transfer Request
+              {busyKey === 'req-transfer' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{busyKey === 'req-transfer' ? 'Submitting...' : 'Submit Transfer Request'}</span>
             </button>
           </div>
         </section>
+      )}
+
+      {/* Floating toast so action feedback is visible anywhere on the page */}
+      {(actionMsg || actionErr) && (
+        <div
+          role={actionErr ? 'alert' : 'status'}
+          className={`fixed bottom-5 right-5 z-50 max-w-sm p-4 rounded-2xl border shadow-lg flex items-center justify-between gap-3 text-sm ${
+            actionErr
+              ? 'border-[#F5C2C2] bg-[#FDECEC] text-[#8F2424]'
+              : 'border-primary bg-soft text-primary'
+          }`}
+        >
+          <span className="font-medium">{actionErr || actionMsg}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setActionMsg(null);
+              setActionErr(null);
+            }}
+            className="text-xs underline shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
       )}
     </div>
   );

@@ -45,3 +45,12 @@ body {
   min-height: 44px;
   min-width: 44px;
 }
+
+button:not(:disabled),
+[role="button"]:not(:disabled) {
+  cursor: pointer;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.98);
+}
