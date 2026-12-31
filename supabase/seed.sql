@@ -198,13 +198,17 @@ INSERT INTO cases (
   )
 ON CONFLICT (case_code) DO NOTHING;
 
--- 6. Case Needs
-INSERT INTO case_needs (id, case_id, need_type, description, amount_required, amount_pledged, created_at) VALUES
-  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'books', 'Class 3 textbooks and notebooks', 1500.00, 500.00, NOW()),
-  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'uniform', 'Two sets of school uniform and shoes', 2200.00, 0.00, NOW()),
-  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb3', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'books', 'Class 5 books and geometry box', 1800.00, 600.00, NOW()),
-  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb4', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3', 'tuition', 'Admission & registration materials', 2500.00, 2500.00, NOW()),
-  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb5', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'exam_fee', 'Half-yearly exam fee', 600.00, 600.00, NOW())
+-- 6. Case Needs (matching story and estimated monthly cost; food_support included for working children)
+INSERT INTO case_needs (id, case_id, need_type, description, frequency, amount_required, amount_pledged, created_at) VALUES
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'books', 'Class 3 textbooks and notebooks', 'one_time', 1500.00, 500.00, NOW()),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'uniform', 'Two sets of school uniform and shoes', 'one_time', 2200.00, 0.00, NOW()),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb6', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'tuition', 'Monthly transport and after-school tutoring', 'monthly', 1200.00, 0.00, NOW()),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb3', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'books', 'Class 5 books and geometry box', 'one_time', 1800.00, 600.00, NOW()),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb7', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'food_support', 'Monthly family food package to offset tea-stall earnings', 'monthly', 2500.00, 0.00, NOW()),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb4', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3', 'tuition', 'Admission & registration materials', 'one_time', 2500.00, 2500.00, NOW()),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb8', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3', 'books', 'Class 2 stationery and bag', 'one_time', 1200.00, 0.00, NOW()),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb5', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'exam_fee', 'Half-yearly exam fee', 'one_time', 600.00, 600.00, NOW()),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb9', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'food_support', 'Monthly rice, lentils & oil to replace lost income', 'monthly', 2500.00, 2500.00, NOW())
 ON CONFLICT (id) DO NOTHING;
 
 -- 7. Status Events

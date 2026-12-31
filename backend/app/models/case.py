@@ -135,6 +135,9 @@ class CaseNeed(Base):
     )
     need_type: Mapped[str] = mapped_column(String(64), nullable=False)
     description: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    frequency: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="one_time", server_default="one_time"
+    )
     amount_required: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     amount_pledged: Mapped[Decimal] = mapped_column(
         Numeric(10, 2), nullable=False, default=Decimal("0.00")

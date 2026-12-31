@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  GraduationCap,
+  Lock,
+  Package,
+  Receipt,
+  ShieldCheck,
+  Shirt,
+  Utensils,
+} from 'lucide-react';
 import { ErrorState, LoadingState } from '../components/StateViews';
 import { StatusBadge } from '../components/StatusBadge';
 import { useApp } from '../context/AppContext';
@@ -307,16 +318,6 @@ export function CaseDetailPage() {
                 : 'Not specified'}
             </p>
           </div>
-          <div>
-            <p className="text-xs text-muted">Needs</p>
-            <p className="font-medium">
-              {item.needs.length > 0
-                ? item.needs
-                    .map((n) => `${needLabel(n.need_type)} (৳${Number(n.amount_required).toLocaleString()})`)
-                    .join(', ')
-                : 'None listed'}
-            </p>
-          </div>
           {(item.verified_by_label || item.verified_at) && (
             <div>
               <p className="text-xs text-muted">Verified by &amp; when</p>
@@ -332,6 +333,151 @@ export function CaseDetailPage() {
             <p className="text-xs text-muted mb-1">Background story (verified non-identifying)</p>
             <p className="text-sm text-text leading-relaxed">{item.story}</p>
           </div>
+        )}
+      </section>
+
+      {/* What this child needs (full-width card, single source of truth for needs & pledges) */}
+      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+        <h2 className="text-lg font-bold">
+          {lang === 'bn' ? 'এই শিশুর যা প্রয়োজন' : 'What this child needs'}
+        </h2>
+        {item.needs.length === 0 ? (
+          <p className="text-sm text-muted">No needs listed for this case.</p>
+        ) : (
+          <>
+            <div className="divide-y divide-border">
+              {item.needs.map((n) => {
+                const reqAmt = Number(n.amount_required);
+                const pledgedAmt = Number(n.amount_pledged);
+                const remaining = Math.max(0, reqAmt - pledgedAmt);
+                const isMonthly = n.frequency === 'monthly' || n.need_type === 'food_support';
+                const statusLabel =
+                  remaining === 0 ? 'Fulfilled' : pledgedAmt > 0 ? 'Partial' : 'Needed';
+                const statusCls =
+                  remaining === 0
+                    ? 'bg-soft text-primary border-[#A5D3C4]'
+                    : pledgedAmt > 0
+                    ? 'bg-[#FFF3EC] text-[#9A4212] border-[#F6D3BE]'
+                    : 'bg-[#F1F3F2] text-muted border-border';
+
+                const iconMap: Record<string, React.ReactNode> = {
+                  books: <BookOpen className="w-5 h-5 text-accent shrink-0" />,
+                  uniform: <Shirt className="w-5 h-5 text-accent shrink-0" />,
+                  exam_fee: <Receipt className="w-5 h-5 text-accent shrink-0" />,
+                  tuition: <GraduationCap className="w-5 h-5 text-accent shrink-0" />,
+                  food_support: <Utensils className="w-5 h-5 text-accent shrink-0" />,
+                };
+                const needIcon = iconMap[n.need_type] ?? (
+                  <Package className="w-5 h-5 text-accent shrink-0" />
+                );
+
+                return (
+                  <div
+                    key={n.id}
+                    className="py-4 first:pt-0 last:pb-0 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className="p-2.5 rounded-xl bg-bg border border-border">
+                        {needIcon}
+                      </div>
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-sm">{needLabel(n.need_type)}</span>
+                          <span className="text-[11px] px-2 py-0.5 rounded-full border border-border bg-bg text-muted">
+                            {isMonthly ? 'Monthly' : 'One-time'}
+                          </span>
+                          <span
+                            className={`text-[11px] px-2 py-0.5 rounded-full border font-medium ${statusCls}`}
+                          >
+                            {statusLabel}
+                          </span>
+                        </div>
+                        {n.description && (
+                          <p className="text-xs text-muted">{n.description}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+                      <div>
+                        <p className="text-[11px] text-muted">Amount</p>
+                        <p className="font-semibold">৳{reqAmt.toLocaleString()}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted">Pledged</p>
+                        <p className="font-semibold text-primary">৳{pledgedAmt.toLocaleString()}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted">Remaining</p>
+                        <p className="font-semibold">৳{remaining.toLocaleString()}</p>
+                      </div>
+
+                      {user && remaining > 0 && item.status !== 'submitted' && (
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={1}
+                            max={remaining}
+                            placeholder={`৳${remaining}`}
+                            value={pledgeAmounts[n.id] ?? ''}
+                            onChange={(e) =>
+                              setPledgeAmounts((prev) => ({ ...prev, [n.id]: e.target.value }))
+                            }
+                            className="touch-target w-24 px-2.5 py-1.5 rounded-[10px] border border-border bg-bg text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void runAction(async () => {
+                                const amt = Number(pledgeAmounts[n.id] || remaining);
+                                await apiFetch(`/cases/${item.case_code}/pledges`, {
+                                  method: 'POST',
+                                  body: JSON.stringify({ need_id: n.id, amount: amt }),
+                                });
+                              }, 'Support pledge recorded.')
+                            }
+                            className="touch-target px-3.5 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                          >
+                            Support this
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Totals row */}
+            {(() => {
+              const oneTimeTotal = item.needs
+                .filter((n) => n.frequency !== 'monthly' && n.need_type !== 'food_support')
+                .reduce((acc, n) => acc + Number(n.amount_required), 0);
+              const monthlyTotal = item.needs
+                .filter((n) => n.frequency === 'monthly' || n.need_type === 'food_support')
+                .reduce((acc, n) => acc + Number(n.amount_required), 0);
+              const totalRemaining = item.needs.reduce(
+                (acc, n) => acc + Math.max(0, Number(n.amount_required) - Number(n.amount_pledged)),
+                0
+              );
+              return (
+                <div className="pt-4 border-t border-border grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+                  <div className="p-3 rounded-xl bg-bg border border-border">
+                    <p className="text-xs text-muted">One-time total</p>
+                    <p className="font-bold">৳{oneTimeTotal.toLocaleString()}</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-bg border border-border">
+                    <p className="text-xs text-muted">Monthly total</p>
+                    <p className="font-bold text-primary">৳{monthlyTotal.toLocaleString()} / mo</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-bg border border-border">
+                    <p className="text-xs text-muted">Remaining</p>
+                    <p className="font-bold">৳{totalRemaining.toLocaleString()}</p>
+                  </div>
+                </div>
+              );
+            })()}
+          </>
         )}
       </section>
 
@@ -467,74 +613,6 @@ export function CaseDetailPage() {
             </div>
           </section>
         )}
-
-      {/* F12: Item-wise Support */}
-      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
-        <h2 className="text-lg font-bold">Item-wise Needs & Pledges</h2>
-        {item.needs.length === 0 ? (
-          <p className="text-sm text-muted">No item-wise needs listed.</p>
-        ) : (
-          <div className="space-y-4">
-            {item.needs.map((n) => {
-              const reqAmt = Number(n.amount_required);
-              const pledgedAmt = Number(n.amount_pledged);
-              const pct = Math.min(100, Math.round((pledgedAmt / reqAmt) * 100));
-              const remaining = Math.max(0, reqAmt - pledgedAmt);
-              return (
-                <div
-                  key={n.id}
-                  className="p-4 rounded-2xl border border-border bg-bg space-y-2"
-                >
-                  <div className="flex items-center justify-between text-sm font-medium">
-                    <span>
-                      {needLabel(n.need_type)} {n.description ? `— ${n.description}` : ''}
-                    </span>
-                    <span>
-                      ৳{pledgedAmt.toLocaleString()} / ৳{reqAmt.toLocaleString()} ({pct}%)
-                    </span>
-                  </div>
-                  <div className="w-full h-2.5 rounded-full bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] overflow-hidden border border-border">
-                    <div
-                      className="h-full bg-primary transition-all"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  {user && remaining > 0 && item.status !== 'submitted' && (
-                    <div className="flex items-center gap-2 pt-1">
-                      <input
-                        type="number"
-                        min={1}
-                        max={remaining}
-                        placeholder={`Max ৳${remaining}`}
-                        value={pledgeAmounts[n.id] ?? ''}
-                        onChange={(e) =>
-                          setPledgeAmounts((prev) => ({ ...prev, [n.id]: e.target.value }))
-                        }
-                        className="touch-target w-36 px-3 py-1.5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] text-sm"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void runAction(async () => {
-                            const amt = Number(pledgeAmounts[n.id] || remaining);
-                            await apiFetch(`/cases/${item.case_code}/pledges`, {
-                              method: 'POST',
-                              body: JSON.stringify({ need_id: n.id, amount: amt }),
-                            });
-                          }, 'Item pledge recorded.')
-                        }
-                        className="touch-target px-4 py-1.5 rounded-2xl bg-primary text-white text-xs font-medium"
-                      >
-                        Pledge Item Support
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
 
       {/* F9: Food Support for child_working */}
       {isChildWorking && (

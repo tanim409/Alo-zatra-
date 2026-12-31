@@ -34,6 +34,7 @@ export interface CaseNeed {
   id: string;
   need_type: string;
   description?: string | null;
+  frequency?: 'one_time' | 'monthly' | string;
   amount_required: string;
   amount_pledged: string;
 }

@@ -203,11 +203,15 @@ def create_case(db: Session, user: User, req: CaseCreateRequest) -> ChildCase:
     db.flush()
 
     for need in req.needs:
+        freq = need.frequency
+        if need.need_type == "food_support" and freq == "one_time":
+            freq = "monthly"
         db.add(
             CaseNeed(
                 case_id=case.id,
                 need_type=need.need_type,
                 description=need.description,
+                frequency=freq,
                 amount_required=need.amount_required,
             )
         )
