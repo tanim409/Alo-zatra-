@@ -297,10 +297,12 @@ def get_case_by_code(
     )
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
-    if enforce_visibility and case.status not in PUBLIC_VISIBLE_STATUSES:
+    if enforce_visibility:
         is_admin = viewer is not None and viewer.role == "admin"
         is_owner = viewer is not None and case.submitted_by_id == viewer.id
-        if not (is_admin or is_owner):
+        if viewer is not None and viewer.role == "family" and not is_owner:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+        if case.status not in PUBLIC_VISIBLE_STATUSES and not (is_admin or is_owner):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
     return case
 
@@ -351,14 +353,10 @@ def list_cases(
         elif viewer.role == "school":
             stmt = stmt.where(ChildCase.linked_school_id == viewer.id)
     else:
-        # Unverified cases are NOT listed publicly (only admin sees all; family sees own + public)
         if viewer is None:
             stmt = stmt.where(ChildCase.status.in_(PUBLIC_VISIBLE_STATUSES))
         elif viewer.role == "family":
-            stmt = stmt.where(
-                (ChildCase.status.in_(PUBLIC_VISIBLE_STATUSES))
-                | (ChildCase.submitted_by_id == viewer.id)
-            )
+            stmt = stmt.where(ChildCase.submitted_by_id == viewer.id)
         elif viewer.role != "admin":
             stmt = stmt.where(ChildCase.status.in_(PUBLIC_VISIBLE_STATUSES))
 

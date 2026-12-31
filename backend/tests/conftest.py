@@ -73,6 +73,14 @@ def test_engine():
                     is_demo=True,
                 ),
                 User(
+                    email="family2@test.org",
+                    password_hash=pw,
+                    full_name="Second Family",
+                    role="family",
+                    status="verified",
+                    is_demo=False,
+                ),
+                User(
                     email="supporter@test.org",
                     password_hash=pw,
                     full_name="Test Verified Supporter",

@@ -102,6 +102,10 @@ ON CONFLICT (code) DO UPDATE SET
 -- 4. Demo Users (is_demo = true, one per role: family, supporter, admin; password: DemoPassword123!)
 INSERT INTO users (id, email, password_hash, full_name, role, status, organization_name, phone, district, verification_note, is_demo, created_at, updated_at) VALUES
   ('11111111-1111-1111-1111-111111111111', 'family.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Rahima Begum', 'family', 'verified', NULL, '+8801000000001', 'dhaka', 'Verified family/helper account', true, NOW(), NOW()),
+  ('11111111-1111-1111-1111-111111111112', 'family2.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Karim Mia', 'family', 'verified', NULL, '+8801000000011', 'dhaka', 'Verified family/helper account', false, NOW(), NOW()),
+  ('11111111-1111-1111-1111-111111111113', 'family3.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Nargis Begum', 'family', 'verified', NULL, '+8801000000012', 'gazipur', 'Verified family/helper account', false, NOW(), NOW()),
+  ('11111111-1111-1111-1111-111111111114', 'family4.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Rezaul Karim', 'family', 'verified', NULL, '+8801000000013', 'chattogram', 'Verified family/helper account', false, NOW(), NOW()),
+  ('11111111-1111-1111-1111-111111111115', 'family5.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Mizanur Rahman', 'family', 'verified', NULL, '+8801000000014', 'sylhet', 'Verified family/helper account', false, NOW(), NOW()),
   ('22222222-2222-2222-2222-222222222222', 'supporter.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Alo Foundation', 'supporter', 'verified', 'Alo Education Trust', '+8801000000002', 'dhaka', 'Verified account', true, NOW(), NOW()),
   ('44444444-4444-4444-4444-444444444444', 'admin.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'ShikkhaSetu Admin', 'admin', 'verified', 'ShikkhaSetu Core', '+8801000000004', 'dhaka', 'System administrator', true, NOW(), NOW())
 ON CONFLICT (email) DO NOTHING;
@@ -126,7 +130,7 @@ INSERT INTO cases (
   ),
   -- Case 2: verified + child_working + temp_id (no certificate)
   (
-    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'SS-2026-0002', '11111111-1111-1111-1111-111111111111', 'verified', 'Verified via community outreach',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'SS-2026-0002', '11111111-1111-1111-1111-111111111112', 'verified', 'Verified via community outreach',
     'Mina Akter', 11, 'girl', 'dhaka', 'Kamrangirchar', 'Ward 56, Kamrangirchar, Dhaka', 'Salma Khatun', '+8801000000102', NULL,
     false, NULL, 'Class 5', 'child helps in family tea stall; needs food support to return to school.', 'child_working', '["child_working", "no_certificate"]'::jsonb,
     false, NULL, NULL, 'TMP-2026-0002', NULL,
@@ -135,7 +139,7 @@ INSERT INTO cases (
   ),
   -- Case 3: accepted (responsible supporter approved, awaiting admission)
   (
-    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3', 'SS-2026-0003', '11111111-1111-1111-1111-111111111111', 'accepted', 'Responsibility approved for Alo Education Trust',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3', 'SS-2026-0003', '11111111-1111-1111-1111-111111111112', 'accepted', 'Responsibility approved for Alo Education Trust',
     'Rafiul Islam', 8, 'boy', 'dhaka', 'Mirpur', 'Section 6, Mirpur, Dhaka', 'Jamal Uddin', '+8801000000103', NULL,
     false, 'Mirpur Model Govt. Primary School', 'Class 2', 'supporter assigned, school admission in progress.', 'cost', '["cost"]'::jsonb,
     true, 'demo_hmac_0003_synthetic_only', '8765', NULL, NULL,
@@ -144,7 +148,7 @@ INSERT INTO cases (
   ),
   -- Case 4: admitted (with low attendance < 75% for F9/F11 demo!)
   (
-    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'SS-2026-0004', '11111111-1111-1111-1111-111111111111', 'admitted', 'Admitted to Mirpur Model Govt. Primary School',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'SS-2026-0004', '11111111-1111-1111-1111-111111111113', 'admitted', 'Admitted to Mirpur Model Govt. Primary School',
     'Sumaiya Khatun', 10, 'girl', 'dhaka', 'Mirpur', 'Section 2, Mirpur, Dhaka', 'Nargis Begum', '+8801000000104', NULL,
     true, 'Mirpur Model Govt. Primary School', 'Class 4', 'child admitted and receiving monthly food support.', 'child_working', '["child_working", "cost"]'::jsonb,
     true, 'demo_hmac_0004_synthetic_only', '2468', NULL, NULL,
@@ -153,7 +157,7 @@ INSERT INTO cases (
   ),
   -- Case 5: fees_paid
   (
-    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa5', 'SS-2026-0005', '11111111-1111-1111-1111-111111111111', 'fees_paid', 'Admission and term fees confirmed by school',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa5', 'SS-2026-0005', '11111111-1111-1111-1111-111111111113', 'fees_paid', 'Admission and term fees confirmed by school',
     'Nabil Ahmed', 7, 'boy', 'gazipur', 'Tongi', 'Station Road, Tongi, Gazipur', 'Farida Yasmin', '+8801000000105', NULL,
     true, 'Mirpur Model Govt. Primary School', 'Class 1', 'enrolled and fees paid.', 'school_far', '["school_far"]'::jsonb,
     true, 'demo_hmac_0005_synthetic_only', '1357', NULL, NULL,
@@ -162,7 +166,7 @@ INSERT INTO cases (
   ),
   -- Case 6: completed
   (
-    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa6', 'SS-2026-0006', '11111111-1111-1111-1111-111111111111', 'completed', 'Annual school transition completed successfully',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa6', 'SS-2026-0006', '11111111-1111-1111-1111-111111111114', 'completed', 'Annual school transition completed successfully',
     'Farhana Yasmin', 12, 'girl', 'chattogram', 'Kotwali', 'Anderkilla, Chattogram', 'Rezaul Karim', '+8801000000106', NULL,
     true, 'Chattogram Ideal Primary School', 'Class 6', 'completed primary transition.', 'family_unwilling', '["family_unwilling"]'::jsonb,
     true, 'demo_hmac_0006_synthetic_only', '9876', NULL, NULL,
@@ -180,7 +184,7 @@ INSERT INTO cases (
   ),
   -- Case 8: rejected
   (
-    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa8', 'SS-2026-0008', '11111111-1111-1111-1111-111111111111', 'rejected', 'Incomplete guardian verification during phone check',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa8', 'SS-2026-0008', '11111111-1111-1111-1111-111111111114', 'rejected', 'Incomplete guardian verification during phone check',
     'Imran Hossain', 10, 'boy', 'khulna', 'Sonadanga', 'Sonadanga R/A, Khulna', 'Anwar Hossain', '+8801000000108', NULL,
     false, NULL, 'Class 4', 'rejected during verification.', 'other', '["other"]'::jsonb,
     false, NULL, NULL, 'TMP-2026-0008', NULL,
@@ -189,7 +193,7 @@ INSERT INTO cases (
   ),
   -- Case 9: withdrawn
   (
-    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa9', 'SS-2026-0009', '11111111-1111-1111-1111-111111111111', 'withdrawn', 'Family withdrew application after relocating',
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa9', 'SS-2026-0009', '11111111-1111-1111-1111-111111111115', 'withdrawn', 'Family withdrew application after relocating',
     'Nusrat Jahan', 8, 'girl', 'sylhet', 'Kotwali', 'Zindabazar, Sylhet', 'Mizanur Rahman', '+8801000000109', NULL,
     false, NULL, 'Class 2', 'withdrawn by family.', 'school_far', '["school_far"]'::jsonb,
     false, NULL, NULL, 'TMP-2026-0009', NULL,

@@ -513,3 +513,58 @@ def test_supporter_request_admin_sees_approves_supporter_sees_private_details(
     assert after["address"] == "Lane 4, Dhanmondi, Dhaka"
     assert after["school_name"] == "Dhanmondi Govt Primary"
     assert after["workplace_name"] == "Dhanmondi Tea Corner"
+
+
+def test_family_cannot_list_or_open_other_family_case(client: TestClient):
+    family1_h = _login(client, "family@test.org")
+    family2_h = _login(client, "family2@test.org")
+    supporter_h = _login(client, "supporter@test.org")
+    admin_h = _login(client, "admin@test.org")
+
+    # Family 2 submits a case and Admin verifies it
+    r2 = client.post(
+        "/cases",
+        json={
+            "child_name": "Family Two Child",
+            "age": 9,
+            "gender": "boy",
+            "district": "sylhet",
+            "upazila": "Kotwali",
+            "guardian_phone": "+8801722000333",
+            "target_class": "Class 3",
+            "primary_barrier": "cost",
+            "barriers": ["cost"],
+            "has_birth_certificate": False,
+            "needs": [{"need_type": "books", "amount_required": 1000}],
+        },
+        headers=family2_h,
+    )
+    assert r2.status_code == 201
+    fam2_code = r2.json()["case_code"]
+
+    ver = client.post(
+        f"/cases/{fam2_code}/verify",
+        json={"decision": "verify", "note": "Verified", "story_pii_checked": True},
+        headers=admin_h,
+    )
+    assert ver.status_code == 200
+
+    # Supporter and Admin can see Family 2's verified case
+    assert any(c["case_code"] == fam2_code for c in client.get("/cases", headers=supporter_h).json())
+    assert any(c["case_code"] == fam2_code for c in client.get("/cases", headers=admin_h).json())
+
+    # Family 1 CANNOT see Family 2's case in /cases, /cases/mine, or /cases?status=verified
+    assert all(c["case_code"] != fam2_code for c in client.get("/cases", headers=family1_h).json())
+    assert all(c["case_code"] != fam2_code for c in client.get("/cases/mine", headers=family1_h).json())
+    assert all(
+        c["case_code"] != fam2_code
+        for c in client.get("/cases?status=verified", headers=family1_h).json()
+    )
+
+    # Family 1 gets 404 when trying to open Family 2's case directly
+    detail_resp = client.get(f"/cases/{fam2_code}", headers=family1_h)
+    assert detail_resp.status_code == 404
+
+    # Family 2 CAN see and open its own case
+    assert any(c["case_code"] == fam2_code for c in client.get("/cases", headers=family2_h).json())
+    assert client.get(f"/cases/{fam2_code}", headers=family2_h).status_code == 200
