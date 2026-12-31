@@ -183,14 +183,17 @@ export function CaseDetailPage() {
       )}
       {actionErr && <ErrorState message={actionErr} />}
 
-      {/* F7: Privacy-tiered Identity Panel */}
+      {/* Private details (hidden until admin approves, or linked school) */}
       {item.visibility_level === 'approved_identity' ||
       item.visibility_level === 'linked_school' ? (
         <section className="p-6 rounded-2xl border border-primary/40 bg-bg space-y-3">
           <div className="flex items-center gap-2 text-primary font-bold">
             <ShieldCheck className="w-5 h-5 text-accent" />
             <span>
-              Protected Identity Panel ({item.visibility_level === 'linked_school' ? 'Linked School View' : 'Approved View — Audit Logged'})
+              {lang === 'bn' ? 'গোপন তথ্য (অনুমোদিত)' : 'Private details'}{' '}
+              <span className="text-xs font-normal text-muted">
+                ({item.visibility_level === 'linked_school' ? 'Linked School View' : 'Approved View — Audit Logged'})
+              </span>
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
@@ -202,7 +205,12 @@ export function CaseDetailPage() {
             </p>
             {item.school_name && (
               <p>
-                <strong>School:</strong> {item.school_name}
+                <strong>School Name:</strong> {item.school_name}
+              </p>
+            )}
+            {item.workplace_name && (
+              <p>
+                <strong>Workplace Name:</strong> {item.workplace_name}
               </p>
             )}
             <p>
@@ -213,12 +221,12 @@ export function CaseDetailPage() {
             </p>
             {item.guardian_phone && (
               <p>
-                <strong>Guardian Phone:</strong> {item.guardian_phone}
+                <strong>Guardian Contact:</strong> {item.guardian_phone}
               </p>
             )}
             {item.address && (
               <p>
-                <strong>Address:</strong> {item.address}
+                <strong>Full Address:</strong> {item.address}
               </p>
             )}
           </div>
@@ -234,18 +242,125 @@ export function CaseDetailPage() {
         <section className="p-4 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex items-center gap-3 text-sm text-muted">
           <Lock className="w-5 h-5 text-accent shrink-0" />
           <span>
-            Child name, photo, address, and guardian phone are hidden. Only admin-approved responsible supporters and the linked school can view identity fields.
+            Private details (child name, photo, full address, guardian contact, school and workplace names) are hidden until an admin approves responsibility.
           </span>
         </section>
       )}
 
-      {/* Story */}
-      {item.story && (
-        <section className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
-          <h2 className="font-bold mb-2">Case Summary</h2>
-          <p className="text-sm text-muted leading-relaxed">{item.story}</p>
-        </section>
-      )}
+      {/* About this child card (before responsibility form) */}
+      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+        <h2 className="text-lg font-bold">
+          {lang === 'bn' ? 'এই শিশু সম্পর্কে' : 'About this child'}
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+          <div>
+            <p className="text-xs text-muted">{t.ageLabel} &amp; Gender</p>
+            <p className="font-medium">
+              {item.age} {t.years} • {item.gender}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-muted">{t.classLabel}</p>
+            <p className="font-medium">{item.target_class}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted">{t.districtLabel} &amp; Upazila</p>
+            <p className="font-medium">
+              {districtLabel(item.district)}
+              {item.upazila ? ` — ${item.upazila}` : ''}
+            </p>
+          </div>
+          {item.current_situation && (
+            <div className="sm:col-span-2 lg:col-span-3">
+              <p className="text-xs text-muted">Current situation</p>
+              <p className="font-medium">{item.current_situation}</p>
+            </div>
+          )}
+          {(item.daily_work_type || item.daily_work_hours !== undefined) && (
+            <div>
+              <p className="text-xs text-muted">Daily work type &amp; hours</p>
+              <p className="font-medium">
+                {item.daily_work_type || 'None'}
+                {item.daily_work_hours !== null && item.daily_work_hours !== undefined
+                  ? ` (${item.daily_work_hours} hrs/day)`
+                  : ''}
+              </p>
+            </div>
+          )}
+          {item.family_situation && (
+            <div>
+              <p className="text-xs text-muted">Family situation</p>
+              <p className="font-medium">{item.family_situation}</p>
+            </div>
+          )}
+          {item.reason_not_attending && (
+            <div>
+              <p className="text-xs text-muted">Reason for not attending</p>
+              <p className="font-medium">{item.reason_not_attending}</p>
+            </div>
+          )}
+          <div>
+            <p className="text-xs text-muted">Estimated monthly cost</p>
+            <p className="font-medium text-primary">
+              {item.estimated_monthly_cost
+                ? `৳${Number(item.estimated_monthly_cost).toLocaleString()} / month`
+                : 'Not specified'}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-muted">Needs</p>
+            <p className="font-medium">
+              {item.needs.length > 0
+                ? item.needs
+                    .map((n) => `${needLabel(n.need_type)} (৳${Number(n.amount_required).toLocaleString()})`)
+                    .join(', ')
+                : 'None listed'}
+            </p>
+          </div>
+          {(item.verified_by_label || item.verified_at) && (
+            <div>
+              <p className="text-xs text-muted">Verified by &amp; when</p>
+              <p className="font-medium">
+                {item.verified_by_label || 'Verified reviewer'}
+                {item.verified_at ? ` • ${new Date(item.verified_at).toLocaleDateString()}` : ''}
+              </p>
+            </div>
+          )}
+        </div>
+        {item.story && (
+          <div className="pt-3 border-t border-border">
+            <p className="text-xs text-muted mb-1">Background story (verified non-identifying)</p>
+            <p className="text-sm text-text leading-relaxed">{item.story}</p>
+          </div>
+        )}
+      </section>
+
+      {/* What responsibility means card */}
+      <section className="p-6 rounded-2xl border border-border bg-soft space-y-3">
+        <h2 className="text-lg font-bold text-primary">
+          {lang === 'bn' ? 'দায়িত্ব গ্রহণের অর্থ কী' : 'What responsibility means'}
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+          <div className="p-3.5 rounded-xl bg-card border border-border">
+            <p className="text-xs text-muted">Monthly cost</p>
+            <p className="font-bold text-primary mt-0.5">
+              {item.estimated_monthly_cost
+                ? `৳${Number(item.estimated_monthly_cost).toLocaleString()} / month`
+                : '৳1,200 – ৳2,500 / month (est.)'}
+            </p>
+          </div>
+          <div className="p-3.5 rounded-xl bg-card border border-border">
+            <p className="text-xs text-muted">Duration</p>
+            <p className="font-bold text-text mt-0.5">1 academic year (12 months)</p>
+          </div>
+          <div className="p-3.5 rounded-xl bg-card border border-border">
+            <p className="text-xs text-muted">Key duties</p>
+            <p className="text-xs text-text mt-0.5">
+              Cover school &amp; food pledges, coordinate admission with the school, and follow up if attendance drops below 75%.
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* F5: Take Responsibility & School Confirmation */}
       {user?.role === 'supporter' &&

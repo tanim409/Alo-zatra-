@@ -252,3 +252,23 @@ INSERT INTO notifications (id, user_id, case_id, title, message, is_read, create
   ('14141414-1414-1414-1414-141414141411', '22222222-2222-2222-2222-222222222222', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'Low Attendance Alert: SS-2026-0004', 'Attendance for 2026-03 was 60.00% (below 75%). Follow-up task created; food support remains active.', false, NOW() - INTERVAL '1 day'),
   ('14141414-1414-1414-1414-141414141412', '44444444-4444-4444-4444-444444444444', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'Low Attendance Alert: SS-2026-0004', 'Attendance for 2026-03 was 60.00% (below 75%).', false, NOW() - INTERVAL '1 day')
 ON CONFLICT (id) DO NOTHING;
+
+-- 13. Extended "About this child" fields for seeded cases
+UPDATE cases SET
+  current_situation = CASE
+    WHEN case_code = 'SS-2026-0001' THEN 'Out of school for 4 months after family relocation'
+    WHEN case_code = 'SS-2026-0002' THEN 'Working part-time at a local tea stall'
+    WHEN case_code = 'SS-2026-0003' THEN 'Preparing for Class 2 admission'
+    WHEN case_code = 'SS-2026-0004' THEN 'Enrolled in Class 4, attending with food support'
+    ELSE 'Synthetic demo situation'
+  END,
+  daily_work_type = CASE WHEN primary_barrier = 'child_working' THEN 'Tea stall & light errands' ELSE 'None' END,
+  daily_work_hours = CASE WHEN primary_barrier = 'child_working' THEN 5 ELSE 0 END,
+  workplace_name = CASE WHEN primary_barrier = 'child_working' THEN 'Kamrangirchar Corner Tea Stall (Synthetic)' ELSE NULL END,
+  family_situation = 'Low-income single-earner household',
+  reason_not_attending = CASE
+    WHEN primary_barrier = 'child_working' THEN 'Family relies on child earnings for daily food'
+    ELSE 'Unable to afford books, uniform, and transport'
+  END,
+  estimated_monthly_cost = CASE WHEN primary_barrier = 'child_working' THEN 2500.00 ELSE 1200.00 END
+WHERE current_situation IS NULL;

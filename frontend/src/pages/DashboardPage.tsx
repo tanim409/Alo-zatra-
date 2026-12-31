@@ -162,7 +162,15 @@ export function DashboardPage() {
   const [birthRegNumber, setBirthRegNumber] = useState('');
   const [targetClass, setTargetClass] = useState('Class 3');
   const [primaryBarrier, setPrimaryBarrier] = useState('cost');
+  const [currentSituation, setCurrentSituation] = useState('');
+  const [dailyWorkType, setDailyWorkType] = useState('');
+  const [dailyWorkHours, setDailyWorkHours] = useState('0');
+  const [workplaceName, setWorkplaceName] = useState('');
+  const [familySituation, setFamilySituation] = useState('');
+  const [reasonNotAttending, setReasonNotAttending] = useState('');
+  const [estimatedMonthlyCost, setEstimatedMonthlyCost] = useState('1500');
   const [story, setStory] = useState('');
+  const [storyPiiChecked, setStoryPiiChecked] = useState(true);
   const [needs, setNeeds] = useState<NeedDraft[]>([
     { need_type: 'books', description: 'Textbooks & notebooks', amount_required: '1500' },
   ]);
@@ -341,7 +349,11 @@ export function DashboardPage() {
     try {
       await apiFetch(`/cases/${caseCode}/verify`, {
         method: 'POST',
-        body: JSON.stringify({ decision, note: verifyNote }),
+        body: JSON.stringify({
+          decision,
+          note: verifyNote,
+          story_pii_checked: storyPiiChecked,
+        }),
       });
       await loadData();
     } catch (err) {
@@ -365,6 +377,13 @@ export function DashboardPage() {
           upazila,
           guardian_phone: guardianPhone,
           target_class: targetClass,
+          current_situation: currentSituation || null,
+          daily_work_type: dailyWorkType || null,
+          daily_work_hours: dailyWorkHours ? Number(dailyWorkHours) : null,
+          workplace_name: workplaceName || null,
+          family_situation: familySituation || null,
+          reason_not_attending: reasonNotAttending || null,
+          estimated_monthly_cost: estimatedMonthlyCost ? Number(estimatedMonthlyCost) : null,
           story: story || null,
           primary_barrier: primaryBarrier,
           barriers: [primaryBarrier],
@@ -918,9 +937,69 @@ export function DashboardPage() {
                         </option>
                       ))}
                     </select>
+                    <input
+                      type="text"
+                      placeholder={lang === 'bn' ? 'বর্তমান অবস্থা' : 'Current situation'}
+                      value={currentSituation}
+                      onChange={(e) => setCurrentSituation(e.target.value)}
+                      className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        placeholder={lang === 'bn' ? 'দৈনিক কাজের ধরন' : 'Daily work type (if any)'}
+                        value={dailyWorkType}
+                        onChange={(e) => setDailyWorkType(e.target.value)}
+                        className="touch-target px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        max={18}
+                        placeholder={lang === 'bn' ? 'কাজের ঘণ্টা/দিন' : 'Work hours / day'}
+                        value={dailyWorkHours}
+                        onChange={(e) => setDailyWorkHours(e.target.value)}
+                        className="touch-target px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      placeholder={lang === 'bn' ? 'কর্মস্থলের নাম (গোপন থাকবে)' : 'Workplace name (kept private until approved)'}
+                      value={workplaceName}
+                      onChange={(e) => setWorkplaceName(e.target.value)}
+                      className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
+                    />
+                    <input
+                      type="text"
+                      placeholder={lang === 'bn' ? 'পারিবারিক অবস্থা' : 'Family situation'}
+                      value={familySituation}
+                      onChange={(e) => setFamilySituation(e.target.value)}
+                      className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        placeholder={lang === 'bn' ? 'স্কুলে না যাওয়ার কারণ' : 'Reason for not attending'}
+                        value={reasonNotAttending}
+                        onChange={(e) => setReasonNotAttending(e.target.value)}
+                        className="touch-target px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder={lang === 'bn' ? 'মাসিক আনুমানিক খরচ (৳)' : 'Est. monthly cost (BDT)'}
+                        value={estimatedMonthlyCost}
+                        onChange={(e) => setEstimatedMonthlyCost(e.target.value)}
+                        className="touch-target px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
+                      />
+                    </div>
                     <textarea
                       rows={3}
-                      placeholder={lang === 'bn' ? 'সংক্ষিপ্ত বিবরণ' : 'Short background story'}
+                      placeholder={
+                        lang === 'bn'
+                          ? 'সংক্ষিপ্ত বিবরণ (কোনো নাম, ঠিকানা বা ফোন লিখবেন না)'
+                          : 'Background story (do NOT include name, address, phone, or school/workplace)'
+                      }
                       value={story}
                       onChange={(e) => setStory(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
@@ -1174,6 +1253,19 @@ export function DashboardPage() {
                       placeholder="Verification note"
                       className="touch-target w-full sm:w-80 px-3 py-1.5 rounded-[10px] border border-border bg-bg text-xs"
                     />
+                    <label className="flex items-center gap-2 text-xs text-muted">
+                      <input
+                        type="checkbox"
+                        checked={storyPiiChecked}
+                        onChange={(e) => setStoryPiiChecked(e.target.checked)}
+                        className="w-4 h-4 accent-primary"
+                      />
+                      <span>
+                        {lang === 'bn'
+                          ? 'বিবরণে কোনো ব্যক্তিগত পরিচয় তথ্য নেই তা নিশ্চিত করেছি'
+                          : 'Confirmed story contains no identifying details before publishing'}
+                      </span>
+                    </label>
                     {queue.map((c) => (
                       <div
                         key={c.id}

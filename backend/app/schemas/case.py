@@ -69,7 +69,14 @@ class CaseCreateRequest(BaseModel):
     guardian_phone: str = Field(min_length=6, max_length=40)
     in_school: bool = False
     school_name: str | None = Field(default=None, max_length=200)
+    workplace_name: str | None = Field(default=None, max_length=200)
     target_class: str = Field(min_length=1, max_length=40)
+    current_situation: str | None = Field(default=None, max_length=1000)
+    daily_work_type: str | None = Field(default=None, max_length=160)
+    daily_work_hours: int | None = Field(default=None, ge=0, le=18)
+    family_situation: str | None = Field(default=None, max_length=1000)
+    reason_not_attending: str | None = Field(default=None, max_length=1000)
+    estimated_monthly_cost: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     story: str | None = Field(default=None, max_length=2000)
     primary_barrier: str = Field(min_length=1, max_length=64)
     barriers: list[str] = Field(default_factory=list)
@@ -88,7 +95,14 @@ class CaseUpdateRequest(BaseModel):
     guardian_phone: str | None = Field(default=None, min_length=6, max_length=40)
     in_school: bool | None = None
     school_name: str | None = Field(default=None, max_length=200)
+    workplace_name: str | None = Field(default=None, max_length=200)
     target_class: str | None = Field(default=None, min_length=1, max_length=40)
+    current_situation: str | None = Field(default=None, max_length=1000)
+    daily_work_type: str | None = Field(default=None, max_length=160)
+    daily_work_hours: int | None = Field(default=None, ge=0, le=18)
+    family_situation: str | None = Field(default=None, max_length=1000)
+    reason_not_attending: str | None = Field(default=None, max_length=1000)
+    estimated_monthly_cost: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     story: str | None = Field(default=None, max_length=2000)
     primary_barrier: str | None = None
     barriers: list[str] | None = None
@@ -116,6 +130,14 @@ class CaseVerifiedSupporterOut(CasePublicOut):
     """Verified supporter before approval: above + area (upazila), barrier, story, timeline."""
     visibility_level: Literal["verified_supporter"] = "verified_supporter"  # type: ignore[assignment]
     upazila: str
+    current_situation: str | None = None
+    daily_work_type: str | None = None
+    daily_work_hours: int | None = None
+    family_situation: str | None = None
+    reason_not_attending: str | None = None
+    estimated_monthly_cost: Decimal | None = None
+    verified_by_label: str | None = None
+    verified_at: datetime | None = None
     story: str | None = None
     has_birth_certificate: bool
     temp_id: str | None = None
@@ -160,6 +182,7 @@ class CaseApprovedOut(CaseVerifiedSupporterOut):
     guardian_name: str | None = None
     guardian_phone: str
     school_name: str | None = None
+    workplace_name: str | None = None
     linked_school_id: uuid.UUID | None = None
     responsible_supporter_id: uuid.UUID | None = None
     admission_confirmed: bool
@@ -172,6 +195,8 @@ class CaseApprovedOut(CaseVerifiedSupporterOut):
 class VerifyCaseRequest(BaseModel):
     decision: Literal["verify", "reject"]
     note: str = Field(min_length=2, max_length=500)
+    story_pii_checked: bool = True
+    sanitized_story: str | None = Field(default=None, max_length=2000)
 
 
 class ResponsibilityRequestCreate(BaseModel):

@@ -74,6 +74,14 @@ export interface CaseItem {
   created_at: string;
   // Verified supporter+
   upazila?: string;
+  current_situation?: string | null;
+  daily_work_type?: string | null;
+  daily_work_hours?: number | null;
+  family_situation?: string | null;
+  reason_not_attending?: string | null;
+  estimated_monthly_cost?: string | null;
+  verified_by_label?: string | null;
+  verified_at?: string | null;
   story?: string | null;
   has_birth_certificate?: boolean;
   temp_id?: string | null;
@@ -83,6 +91,7 @@ export interface CaseItem {
   // Linked school / Approved
   child_name?: string;
   school_name?: string | null;
+  workplace_name?: string | null;
   linked_school_id?: string | null;
   birth_reg_last4?: string | null;
   admission_confirmed?: boolean;

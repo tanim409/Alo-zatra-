@@ -40,6 +40,12 @@ def serialize_case_for_viewer(
     events = [StatusEventOut.model_validate(e) for e in case.status_events]
     tasks = [ActionTaskOut.model_validate(t) for t in case.action_tasks]
 
+    verified_by_label: str | None = None
+    if case.verified_by_id:
+        verifier = db.get(User, case.verified_by_id)
+        if verifier:
+            verified_by_label = verifier.organization_name or verifier.full_name
+
     # 1. Approved responsible supporter, case submitter, or admin -> Full identity
     is_owner = viewer is not None and case.submitted_by_id == viewer.id
     is_admin = viewer is not None and viewer.role == "admin"
@@ -78,6 +84,14 @@ def serialize_case_for_viewer(
             needs=needs,
             created_at=case.created_at,
             upazila=case.upazila,
+            current_situation=case.current_situation,
+            daily_work_type=case.daily_work_type,
+            daily_work_hours=case.daily_work_hours,
+            family_situation=case.family_situation,
+            reason_not_attending=case.reason_not_attending,
+            estimated_monthly_cost=case.estimated_monthly_cost,
+            verified_by_label=verified_by_label,
+            verified_at=case.verified_at,
             story=case.story,
             has_birth_certificate=case.has_birth_certificate,
             temp_id=case.temp_id,
@@ -90,6 +104,7 @@ def serialize_case_for_viewer(
             guardian_name=case.guardian_name,
             guardian_phone=case.guardian_phone,
             school_name=case.school_name,
+            workplace_name=case.workplace_name,
             linked_school_id=case.linked_school_id,
             responsible_supporter_id=case.responsible_supporter_id,
             admission_confirmed=case.admission_confirmed,
@@ -159,6 +174,14 @@ def serialize_case_for_viewer(
             needs=needs,
             created_at=case.created_at,
             upazila=case.upazila,
+            current_situation=case.current_situation,
+            daily_work_type=case.daily_work_type,
+            daily_work_hours=case.daily_work_hours,
+            family_situation=case.family_situation,
+            reason_not_attending=case.reason_not_attending,
+            estimated_monthly_cost=case.estimated_monthly_cost,
+            verified_by_label=verified_by_label,
+            verified_at=case.verified_at,
             story=case.story,
             has_birth_certificate=case.has_birth_certificate,
             temp_id=case.temp_id,

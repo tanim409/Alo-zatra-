@@ -182,7 +182,14 @@ def create_case(db: Session, user: User, req: CaseCreateRequest) -> ChildCase:
         guardian_phone=req.guardian_phone.strip(),
         in_school=req.in_school,
         school_name=req.school_name,
+        workplace_name=req.workplace_name,
         target_class=req.target_class.strip(),
+        current_situation=req.current_situation,
+        daily_work_type=req.daily_work_type,
+        daily_work_hours=req.daily_work_hours,
+        family_situation=req.family_situation,
+        reason_not_attending=req.reason_not_attending,
+        estimated_monthly_cost=req.estimated_monthly_cost,
         story=req.story,
         primary_barrier=req.primary_barrier,
         barriers=barrier_list,
@@ -366,6 +373,13 @@ def verify_case(
         )
 
     target = "verified" if req.decision == "verify" else "rejected"
+    if target == "verified" and not req.story_pii_checked:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Verifier must confirm story contains no identifying details before publishing",
+        )
+    if req.sanitized_story is not None:
+        case.story = req.sanitized_story
     _transition_status(db, case, target, user, req.note)
     if target == "verified":
         case.verified_by_id = user.id

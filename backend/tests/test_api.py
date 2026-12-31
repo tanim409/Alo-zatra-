@@ -111,6 +111,14 @@ def test_privacy_tiers_and_audit_log(client: TestClient, db_session: Session):
             "address": "House 12, Sector 4, Uttara",
             "guardian_name": "Guardian A",
             "guardian_phone": "+8801000000777",
+            "school_name": "Secret School Name",
+            "workplace_name": "Secret Workplace Name",
+            "current_situation": "Working part-time",
+            "daily_work_type": "Market helper",
+            "daily_work_hours": 4,
+            "family_situation": "Single parent household",
+            "reason_not_attending": "Cannot afford fees",
+            "estimated_monthly_cost": 1800,
             "target_class": "Class 4",
             "primary_barrier": "child_working",
             "barriers": ["child_working", "cost"],
@@ -145,12 +153,16 @@ def test_privacy_tiers_and_audit_log(client: TestClient, db_session: Session):
     assert r_pend["visibility_level"] == "public"
     assert "child_name" not in r_pend
 
-    # 2. Verified supporter before approval: upazila + barrier visible, NO child_name/phone
+    # 2. Verified supporter before approval: upazila + about fields visible, NO child_name/phone/school/workplace
     r_sup = client.get(f"/cases/{case_code}", headers=supporter_headers).json()
     assert r_sup["visibility_level"] == "verified_supporter"
     assert r_sup["upazila"] == "Uttara"
+    assert r_sup["daily_work_type"] == "Market helper"
+    assert r_sup["daily_work_hours"] == 4
     assert "child_name" not in r_sup
     assert "guardian_phone" not in r_sup
+    assert "school_name" not in r_sup
+    assert "workplace_name" not in r_sup
 
     # 3. Request & approve responsibility
     rr = client.post(
@@ -169,11 +181,13 @@ def test_privacy_tiers_and_audit_log(client: TestClient, db_session: Session):
     )
     assert rev.status_code == 200
 
-    # Approved supporter sees full identity
+    # Approved supporter sees full identity including workplace_name and school_name
     r_app = client.get(f"/cases/{case_code}", headers=supporter_headers).json()
     assert r_app["visibility_level"] == "approved_identity"
     assert r_app["child_name"] == "Secret Child Name"
     assert r_app["guardian_phone"] == "+8801000000777"
+    assert r_app["school_name"] == "Secret School Name"
+    assert r_app["workplace_name"] == "Secret Workplace Name"
 
     # 4. Linked school sees name, class, birth_reg_last4, NOT guardian_phone
     r_sch = client.get(f"/cases/{case_code}", headers=school_headers).json()
