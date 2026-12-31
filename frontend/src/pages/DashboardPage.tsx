@@ -14,11 +14,9 @@ import {
   Lock,
   Plus,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { AdminConsole } from './AdminPage';
 import { ErrorState } from '../components/StateViews';
 import { StatusBadge } from '../components/StatusBadge';
 import { useApp } from '../context/AppContext';
@@ -26,7 +24,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
 import type { CaseItem, ChildReport, NotificationItem } from '../types';
 
-type TabKey = 'overview' | 'cases' | 'apply' | 'work' | 'notifications' | 'admin';
+type TabKey = 'overview' | 'cases' | 'apply' | 'work' | 'notifications';
 
 interface NeedDraft {
   need_type: string;
@@ -126,12 +124,12 @@ function DashboardCaseCard({ item }: { item: CaseItem }) {
 
 export function DashboardPage() {
   const { t, lang, lookups, districtLabel, barrierLabel, needLabel } = useApp();
-  const { user, loading: authLoading, demoLogin } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const rawTab = searchParams.get('tab') as TabKey | null;
-  const validTabs: TabKey[] = ['overview', 'cases', 'apply', 'work', 'notifications', 'admin'];
+  const validTabs: TabKey[] = ['overview', 'cases', 'apply', 'work', 'notifications'];
   const [tab, setTab] = useState<TabKey>(
     rawTab && validTabs.includes(rawTab) ? rawTab : 'overview'
   );
@@ -358,6 +356,7 @@ export function DashboardPage() {
     );
   }
   if (!user) return <Navigate to="/login" replace />;
+  if (user.role === 'admin') return <Navigate to="/admin" replace />;
 
   const roleLabels = {
     family: lang === 'bn' ? 'পরিবার / সাহায্যকারী' : 'Family / Helper',
@@ -506,11 +505,6 @@ export function DashboardPage() {
           ? `নোটিফিকেশন${unreadCount ? ` (${unreadCount})` : ''}`
           : `Notifications${unreadCount ? ` (${unreadCount})` : ''}`,
       icon: <Bell className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'admin' as TabKey,
-      label: lang === 'bn' ? 'অ্যাডমিন' : 'Admin',
-      icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
     },
   ];
 
@@ -1385,25 +1379,6 @@ export function DashboardPage() {
             )}
           </section>
         )}
-        {/* TAB: ADMIN */}
-        {tab === 'admin' &&
-          (user.role === 'admin' ? (
-            <AdminConsole />
-          ) : (
-            <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-3">
-              <h2 className="text-lg font-bold">Admin Console</h2>
-              <p className="text-sm text-muted">
-                You are currently signed in as <strong>{user.role}</strong>. Switch to the Admin account to view and manage the Admin section.
-              </p>
-              <button
-                type="button"
-                onClick={() => void demoLogin('admin')}
-                className="touch-target px-5 py-2.5 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover transition"
-              >
-                Switch to Demo Admin
-              </button>
-            </section>
-          ))}
       </div>
     </div>
   );

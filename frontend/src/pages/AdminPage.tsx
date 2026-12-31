@@ -505,3 +505,15 @@ export function AdminConsole() {
     </div>
   );
 }
+
+export function AdminPage() {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="py-10"><LoadingState /></div>;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.role !== 'admin') return <Navigate to="/dashboard" replace />;
+  return (
+    <div className="py-10">
+      <AdminConsole />
+    </div>
+  );
+}
