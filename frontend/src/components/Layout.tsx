@@ -66,18 +66,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
             >
               {t.navHowItWorks}
             </a>
-            <Link
-              to="/report-child"
-              className="touch-target px-3 py-2 rounded-xl text-sm font-medium hover:bg-[var(--surface)] transition inline-flex items-center"
-            >
-              {t.navReportChild}
-            </Link>
             {user && (
               <Link
-                to="/dashboard"
+                to={user.role === 'admin' ? '/admin' : '/dashboard'}
                 className="touch-target px-3 py-2 rounded-xl text-sm font-medium hover:bg-[var(--surface)] transition inline-flex items-center"
               >
-                {t.navDashboard}
+                {user.role === 'admin' ? 'Admin' : t.navDashboard}
               </Link>
             )}
           </nav>
@@ -230,28 +224,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
             >
               {t.navHowItWorks}
             </a>
-            <Link
-              to="/report-child"
-              onClick={() => setMenuOpen(false)}
-              className="touch-target px-3 py-2 rounded-xl text-sm font-medium hover:bg-[var(--surface)] flex items-center"
-            >
-              {t.navReportChild}
-            </Link>
-            <Link
-              to="/apply"
-              onClick={() => setMenuOpen(false)}
-              className="touch-target px-3 py-2 rounded-xl text-sm font-medium hover:bg-[var(--surface)] flex items-center"
-            >
-              {t.navApply}
-            </Link>
             {user && (
               <>
                 <Link
-                  to="/dashboard"
+                  to={user.role === 'admin' ? '/admin' : '/dashboard'}
                   onClick={() => setMenuOpen(false)}
                   className="touch-target px-3 py-2 rounded-xl text-sm font-medium hover:bg-[var(--surface)] flex items-center"
                 >
-                  {t.navDashboard}
+                  {user.role === 'admin' ? 'Admin' : t.navDashboard}
                 </Link>
                 <button
                   type="button"

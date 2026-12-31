@@ -124,6 +124,43 @@ export function CaseDetailPage() {
         </div>
       </div>
 
+      {/* Status Stepper */}
+      <section
+        aria-label="Case progress"
+        className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] overflow-x-auto"
+      >
+        <ol className="flex items-center justify-between gap-2 min-w-[520px] text-xs font-medium">
+          {(
+            [
+              { key: 'submitted', label: t.statusSubmitted },
+              { key: 'verified', label: t.statusVerified },
+              { key: 'accepted', label: t.statusAccepted },
+              { key: 'admitted', label: t.statusAdmitted },
+              { key: 'fees_paid', label: t.statusFeesPaid },
+              { key: 'completed', label: t.statusCompleted },
+            ] as const
+          ).map((st, idx, arr) => {
+            const order = arr.map((x) => x.key);
+            const currentIdx = order.indexOf(item.status as (typeof order)[number]);
+            const isDone = currentIdx >= idx;
+            return (
+              <li
+                key={st.key}
+                className={`flex-1 text-center py-2 px-2 rounded-xl border ${
+                  item.status === st.key
+                    ? 'bg-[var(--primary)] text-[#FAF8F3] border-[var(--primary)]'
+                    : isDone
+                    ? 'bg-[var(--surface)] text-[var(--primary)] border-[var(--accent)]'
+                    : 'bg-[var(--bg)] text-[var(--muted)] border-[var(--border)]'
+                }`}
+              >
+                {st.label}
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
       {actionMsg && (
         <div className="p-4 rounded-xl border border-[var(--primary)] bg-[#EEF1E4] text-[var(--primary)] text-sm flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -197,6 +234,19 @@ export function CaseDetailPage() {
       )}
 
       {/* F5: Take Responsibility & School Confirmation */}
+      {user?.role === 'supporter' &&
+        user.status !== 'verified' &&
+        item.status === 'verified' && (
+          <p className="p-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] flex items-center gap-2 text-sm text-[var(--muted)]">
+            <Lock className="w-4 h-4 text-[var(--accent)] shrink-0" />
+            <span>
+              {lang === 'bn'
+                ? 'লক করা: দায়িত্ব গ্রহণ করতে আপনার অ্যাকাউন্টটি অ্যাডমিন দ্বারা যাচাইকৃত হতে হবে।'
+                : 'Locked: Admin verification of your supporter account is required before requesting responsibility.'}
+            </span>
+          </p>
+        )}
+
       {user?.role === 'supporter' &&
         user.status === 'verified' &&
         item.status === 'verified' &&

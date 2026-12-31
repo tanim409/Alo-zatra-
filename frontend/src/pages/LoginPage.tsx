@@ -19,8 +19,8 @@ export function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await login(email, password);
-      navigate('/dashboard');
+      const loggedIn = await login(email, password);
+      navigate(loggedIn.role === 'admin' ? '/admin' : '/dashboard');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
@@ -32,8 +32,8 @@ export function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await demoLogin(role);
-      navigate('/dashboard');
+      const loggedIn = await demoLogin(role);
+      navigate(loggedIn.role === 'admin' ? '/admin' : '/dashboard');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Demo login failed');
     } finally {
