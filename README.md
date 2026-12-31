@@ -1,75 +1,125 @@
-# ShikkhaSetu (শিক্ষাসেতু)
+# Alo Zatra (আলো যাত্রা)
 
-**SEU CS Spark 2026 — Domain B (SDG 10, Target 10.2)**
+A web app that connects out-of-school poor and street children with verified supporters, and keeps following them after admission.
 
-ShikkhaSetu connects out-of-school and street children to verified supporters, school admission, and continuous monthly attendance tracking while strictly protecting child identity.
+**SEU CS Spark 2026, Preliminary Round | Domain B: SDG 10, Reduced Inequalities | UN Target 10.2**
+
+- **Live App**: [https://alo-zatra.vercel.app](https://alo-zatra.vercel.app)
+- **Live Docs**: [https://alo-zatra.vercel.app/docs](https://alo-zatra.vercel.app/docs)
+- **Backend Health**: [https://alo-zatra.onrender.com/health](https://alo-zatra.onrender.com/health)
+- **Full Documentation**: [DOCS.md](DOCS.md)
 
 ---
 
-## Architecture & Stack
-- **Backend**: Python, FastAPI, SQLAlchemy, Alembic, Pydantic, PostgreSQL (Supabase), JWT auth, `pytest`
-- **Frontend**: React, TypeScript, Tailwind CSS, Vite, React Router
-- **Database & Storage**: Supabase PostgreSQL with Row Level Security (RLS) enabled on every table (no public policies; all data served through FastAPI) and a private Supabase Storage bucket for child photos.
+## Problem
 
-## Setup
+Poor and street children stay out of school. Families do not know where to ask for help, supporters do not know which children need it, the same child can be listed twice, and nobody tracks whether the child keeps attending.
 
-### 1. Backend
+## Solution
+
+`Apply → admin verification → supporter takes responsibility → admin approval → admission and fee proof → attendance follow-up`.
+
+Children's private details (name, photo, full address, guardian phone, school and workplace names) stay hidden until admin approves responsibility. Every identity view is logged.
+
+---
+
+## Technology
+
+| Layer | Used |
+| --- | --- |
+| Frontend | React 19, TypeScript, Tailwind CSS v4, Vite |
+| Backend | Python 3.12, FastAPI, SQLAlchemy, Alembic, Pydantic |
+| Database and storage | PostgreSQL and Storage on Supabase (private bucket, signed URLs) |
+| Auth | JWT, bcrypt, Google OAuth (`google-auth` server-side ID token verification; admin blocked) |
+| Cache and rate limit | Redis (`INCR` + `EXPIRE`) with in-memory fallback (in-memory used on Render free tier) |
+| Chatbot | LangGraph + Groq (`openai/gpt-oss-20b`) with role allow-lists, PII masking, and output checks |
+| Deployment | Render (Docker backend), Vercel (frontend with SPA rewrite) |
+
+Exact versions: `backend/requirements.txt` and `frontend/package.json`.
+
+---
+
+## Run Locally
+
+Needs **Python 3.12+** (tested on `3.12.15`), **Node.js 20+** (tested on `22.23.4`), and a **Supabase** project.
+
+1. Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env`, then fill in the values.
+2. Apply the database schema:
+   ```bash
+   cd backend && .venv/bin/alembic upgrade head
+   ```
+3. *(Optional)* Seed synthetic demo data using your local SQL seed script (SQL files are excluded from the public repo via `.gitignore`).
+4. **Backend**:
+   ```bash
+   cd backend
+   python -m venv .venv && source .venv/bin/activate
+   pip install -r requirements.txt
+   uvicorn app.main:app --reload --port 8001
+   ```
+5. **Frontend**:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+6. Open `http://localhost:5173`.
+
+### Run with Docker
+
 ```bash
-cd backend
-cp .env.example .env   # Fill in SUPABASE_URL, SUPABASE_SECRET_KEY, DATABASE_URL, JWT_SECRET, BIRTH_HMAC_KEY
-uv venv .venv
-uv pip install -r requirements.txt
-.venv/bin/alembic upgrade head
-.venv/bin/uvicorn app.main:app --reload
+docker compose --env-file frontend/.env up --build -d
 ```
 
-### 2. Seed Synthetic Demo Data (run once)
-Run `supabase/seed.sql` against your Supabase PostgreSQL database. All seeded children, phone numbers, and school records are 100% synthetic.
+---
 
-### 3. Frontend
+## Verification & Tests
+
 ```bash
-cd frontend
-cp .env.example .env   # Fill in VITE_API_URL, VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY
-npm install
-npm run dev
+cd frontend && npm run check:i18n && npx tsc --noEmit && npm run build
 ```
 
-## Demo Logins
-Use the one-click demo login buttons on `/login` (`family`, `supporter`, `admin`). The frontend sends only the selected role to `POST /auth/demo-login`, and the backend looks up the synthetic `is_demo` account in PostgreSQL.
+*(Note: backend `pytest` suites under `backend/tests/` are excluded from the public repository via `.gitignore` and run locally against an isolated `test_shikkhasetu` schema.)*
 
-## Privacy & Security Rules
-- **Public / unverified supporter**: case code, age, class, district, needs.
-- **Verified supporter before approval**: above + upazila, barrier, story, timeline.
-- **Approved responsible supporter / submitter / admin**: name, signed photo URL, address, guardian phone; the approved responsible supporter also submits school name, admission proof, fee receipt, and monthly attendance with proof files (reviewed and approved by admin).
-- Every identity view is recorded in `identity_audit_logs`.
-- Birth registration numbers are stored only as an HMAC + last 4 digits, with a database-level unique constraint on active cases.
+---
 
-## Testing & Verification
-- **Backend (`pytest` in isolated `test_shikkhasetu` schema)**:
-  ```bash
-  cd backend && .venv/bin/pytest -v
-  ```
-- **Frontend typecheck & build**:
-  ```bash
-  cd frontend && npm run build
-  ```
+## Demo Accounts (Synthetic)
 
-## Agentic Chatbot (LangGraph + Groq)
-- **Provider & Model**: Groq (`openai/gpt-oss-20b`) via `langgraph` in FastAPI (`LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` in `backend/.env`).
-- **Data sent to LLM**: Masked user messages and non-identifying tool results wrapped in `<data>...</data>`. Child names, photos, addresses, guardian phones, and birth registration numbers are never sent to the model.
-- **Tools by Role**:
-  - **All roles**: `explain_process`
-  - **Family (own cases only)**: `list_my_applications`, `get_my_application_status`, `get_required_documents`, `start_application`
-  - **Supporter**: `search_verified_cases`, `get_case_needs`, `list_my_requests`, `list_my_children`, `pledge_item` (write, requires confirmation), `request_responsibility`
-  - **Admin (read-only)**: `get_pending_counts`, `list_pending_cases`, `get_case_summary`, `list_pending_requests`, `list_low_attendance`
-- **Four Guardrails**:
-  1. **Input**: Login required, 500-char max, 10 messages/min rate limit, off-topic/rule-change/other-user refusal, phone/ID masking.
-  2. **Tool Permission**: Server-side role allow-list, Pydantic schemas, ownership checks inside tools, max 5 tool calls per turn, 20s timeout.
-  3. **Action Confirmation**: Writes (`pledge_item`) create a `chat_pending_actions` record expiring in 5 minutes and execute only after explicit Confirm click by the same user.
-  4. **Output**: Allow-listed tool fields only + output scan for phone numbers, long IDs, and API keys.
-- **Limitations**: AI can make mistakes; admin approvals/rejections and sensitive forms always happen on the dedicated app pages.
+Password for all demo accounts: `DemoPassword123!`
 
-## Simulated Parts, Limitations & Third-Party/AI Disclosure
-- Verification for demo accounts is simulated and labelled.
-- Item-wise and monthly food support pledges record commitments only; no real money or payment gateway is integrated.
-- Built with FastAPI, SQLAlchemy, Alembic, React, Tailwind CSS, Lucide Icons, and Supabase. AI coding assistance was used during development; all business rules, privacy tiers, and tests were verified directly against the codebase.
+| Role | Email |
+| --- | --- |
+| Student / Family | `family.demo@shikkhasetu.org` |
+| Supporter | `supporter.demo@shikkhasetu.org` |
+| Admin | `admin.demo@shikkhasetu.org` |
+
+One-click demo login buttons are also available on `/login`.
+
+---
+
+## Third-Party and AI Disclosure
+
+| Tool | Used for |
+| --- | --- |
+| Open-source libraries (`requirements.txt`, `package.json`) | Framework, UI, ORM, migrations, validation, auth, tests |
+| Supabase | PostgreSQL database and private file storage |
+| Render & Vercel | Free-tier backend (Docker) and frontend hosting |
+| Groq API & LangGraph | Role-aware helper chatbot inference and guardrail orchestration |
+| Google Identity Services (`google-auth`) | Optional Google Sign-In / Sign-Up |
+| Hind Siliguri (`@fontsource/hind-siliguri`) & Lucide React | Self-hosted Bangla/Latin typography and UI icons |
+| Claude (Anthropic) | Idea discussion, requirements, build prompts, documentation draft |
+| Antigravity | Code scaffolding, refactoring, UI, Docker setup, debugging, and docs |
+
+**Done by the team**: Problem selection, feature decisions, Supabase/Google/Groq setup, manual testing across roles, bug reporting, and production deployment on Render and Vercel.
+
+---
+
+## Simulated Parts
+
+- All people, children, phone numbers, and cases are 100% synthetic.
+- Pledges record commitments only; no real money or payment gateway is integrated.
+- Verification in demo accounts is simulated.
+- Food delivery and attendance are entered by hand.
+
+## Limitations
+
+See [DOCS.md](DOCS.md) (also rendered publicly at `/docs`).
