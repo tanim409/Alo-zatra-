@@ -1,0 +1,215 @@
+export type UserRole = 'family' | 'supporter' | 'school' | 'admin';
+export type UserStatus = 'pending' | 'verified' | 'suspended';
+export type CaseStatus =
+  | 'submitted'
+  | 'verified'
+  | 'accepted'
+  | 'admitted'
+  | 'fees_paid'
+  | 'completed'
+  | 'rejected'
+  | 'withdrawn';
+
+export interface User {
+  id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  status: UserStatus;
+  organization_name?: string | null;
+  phone?: string | null;
+  district?: string | null;
+  verification_note?: string | null;
+  is_demo: boolean;
+  created_at: string;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  token_type: string;
+  user: User;
+}
+
+export interface CaseNeed {
+  id: string;
+  need_type: string;
+  description?: string | null;
+  amount_required: string;
+  amount_pledged: string;
+}
+
+export interface StatusEvent {
+  id: string;
+  from_status?: string | null;
+  to_status: string;
+  actor_role: string;
+  note?: string | null;
+  created_at: string;
+}
+
+export interface ActionTask {
+  id: string;
+  case_id: string;
+  barrier_code: string;
+  title: string;
+  assignee_id?: string | null;
+  status: 'pending' | 'in_progress' | 'completed';
+  note?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CaseItem {
+  visibility_level: 'public' | 'verified_supporter' | 'linked_school' | 'approved_identity';
+  id: string;
+  case_code: string;
+  status: CaseStatus;
+  age: number;
+  gender: string;
+  target_class: string;
+  district: string;
+  primary_barrier: string;
+  barriers: string[];
+  needs: CaseNeed[];
+  created_at: string;
+  // Verified supporter+
+  upazila?: string;
+  story?: string | null;
+  has_birth_certificate?: boolean;
+  temp_id?: string | null;
+  responsibility_status?: string;
+  status_events?: StatusEvent[];
+  action_tasks?: ActionTask[];
+  // Linked school / Approved
+  child_name?: string;
+  school_name?: string | null;
+  linked_school_id?: string | null;
+  birth_reg_last4?: string | null;
+  admission_confirmed?: boolean;
+  fee_receipt_confirmed?: boolean;
+  // Approved identity only
+  photo_url?: string | null;
+  address?: string | null;
+  guardian_name?: string | null;
+  guardian_phone?: string;
+  responsible_supporter_id?: string | null;
+  possible_duplicate_of_id?: string | null;
+  status_note?: string | null;
+}
+
+export interface PublicStats {
+  verified_count: number;
+  waiting_count: number;
+  admitted_count: number;
+}
+
+export interface DistrictLookup {
+  code: string;
+  name_en: string;
+  name_bn: string;
+}
+
+export interface BarrierLookup {
+  code: string;
+  label_en: string;
+  label_bn: string;
+  default_task_en: string;
+  default_task_bn: string;
+}
+
+export interface NeedTypeLookup {
+  code: string;
+  label_en: string;
+  label_bn: string;
+}
+
+export interface Lookups {
+  districts: DistrictLookup[];
+  barriers: BarrierLookup[];
+  need_types: NeedTypeLookup[];
+}
+
+export interface FoodDelivery {
+  id: string;
+  month_number: number;
+  month_label: string;
+  status: 'pending' | 'delivered';
+  delivered_at?: string | null;
+  note?: string | null;
+}
+
+export interface FoodPledge {
+  id: string;
+  case_id: string;
+  supporter_id: string;
+  items_description: string;
+  months_count: number;
+  status: string;
+  created_at: string;
+  deliveries: FoodDelivery[];
+}
+
+export interface AttendanceRecord {
+  id: string;
+  case_id: string;
+  school_id: string;
+  month: string;
+  days_open: number;
+  days_present: number;
+  percentage: string;
+  alert_triggered: boolean;
+  created_at: string;
+}
+
+export interface CaseTransfer {
+  id: string;
+  case_id: string;
+  requested_by_id: string;
+  from_district: string;
+  to_district: string;
+  from_school_id?: string | null;
+  to_school_id?: string | null;
+  from_supporter_id?: string | null;
+  to_supporter_id?: string | null;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  approved_at?: string | null;
+  created_at: string;
+}
+
+export interface ChildReport {
+  id: string;
+  district: string;
+  area?: string | null;
+  description: string;
+  status: 'open' | 'converted' | 'dismissed';
+  converted_case_id?: string | null;
+  created_at: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  case_id?: string | null;
+  title: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface ResponsibilityRequest {
+  id: string;
+  case_id: string;
+  supporter_id: string;
+  status: string;
+  note?: string | null;
+  created_at: string;
+}
+
+export interface IdentityAuditLog {
+  id: string;
+  viewer_id: string;
+  viewer_role: string;
+  case_id: string;
+  viewed_fields: string;
+  viewed_at: string;
+}

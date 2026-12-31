@@ -1,0 +1,748 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { AlertTriangle, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
+import { ErrorState, LoadingState } from '../components/StateViews';
+import { StatusBadge } from '../components/StatusBadge';
+import { useApp } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
+import { apiFetch } from '../lib/api';
+import type {
+  AttendanceRecord,
+  CaseItem,
+  CaseTransfer,
+  FoodPledge,
+} from '../types';
+
+export function CaseDetailPage() {
+  const { code } = useParams<{ code: string }>();
+  const { t, lang, lookups, districtLabel, barrierLabel, needLabel } = useApp();
+  const { user } = useAuth();
+
+  const [item, setItem] = useState<CaseItem | null>(null);
+  const [foodPledges, setFoodPledges] = useState<FoodPledge[]>([]);
+  const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
+  const [transfers, setTransfers] = useState<CaseTransfer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
+
+  // Forms state
+  const [pledgeAmounts, setPledgeAmounts] = useState<Record<string, string>>({});
+  const [respNote, setRespNote] = useState('');
+  const [foodItems, setFoodItems] = useState('20kg rice, 3kg lentils, 2L oil');
+  const [foodMonths, setFoodMonths] = useState('3');
+  const [attMonth, setAttMonth] = useState('2026-04');
+  const [attOpen, setAttOpen] = useState('22');
+  const [attPresent, setAttPresent] = useState('20');
+  const [transferDistrict, setTransferDistrict] = useState('chattogram');
+  const [transferReason, setTransferReason] = useState('');
+
+  const loadAll = async () => {
+    if (!code) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const c = await apiFetch<CaseItem>(`/cases/${code}`);
+      setItem(c);
+      const [fp, att] = await Promise.all([
+        apiFetch<FoodPledge[]>(`/cases/${code}/food-pledges`).catch(() => []),
+        apiFetch<AttendanceRecord[]>(`/cases/${code}/attendance`).catch(() => []),
+      ]);
+      setFoodPledges(fp);
+      setAttendance(att);
+      if (user) {
+        const tr = await apiFetch<CaseTransfer[]>(`/cases/${code}/transfers`).catch(() => []);
+        setTransfers(tr);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.errorGeneric);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAll();
+  }, [code, user?.id]);
+
+  const runAction = async (fn: () => Promise<void>, successText: string) => {
+    setActionErr(null);
+    setActionMsg(null);
+    try {
+      await fn();
+      setActionMsg(successText);
+      await loadAll();
+    } catch (err) {
+      setActionErr(err instanceof Error ? err.message : 'Action failed');
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="max-w-5xl mx-auto px-4 py-10">
+        <LoadingState />
+      </div>
+    );
+  }
+  if (error || !item) {
+    return (
+      <div className="max-w-5xl mx-auto px-4 py-10">
+        <ErrorState message={error ?? 'Case not found'} onRetry={loadAll} />
+      </div>
+    );
+  }
+
+  const isChildWorking =
+    item.primary_barrier === 'child_working' || item.barriers.includes('child_working');
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 py-10 space-y-8">
+      {/* Header */}
+      <div className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-3 mb-2">
+            <h1 className="text-2xl font-bold font-mono text-[var(--primary)]">
+              {item.case_code}
+            </h1>
+            <StatusBadge status={item.status} />
+          </div>
+          <p className="text-sm text-[var(--muted)]">
+            {t.ageLabel}: {item.age} {t.years} • {item.target_class} •{' '}
+            {districtLabel(item.district)}
+            {item.upazila ? ` (${item.upazila})` : ''} • {barrierLabel(item.primary_barrier)}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/cases"
+            className="touch-target px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm font-medium inline-flex items-center"
+          >
+            Back to Cases
+          </Link>
+        </div>
+      </div>
+
+      {actionMsg && (
+        <div className="p-4 rounded-xl border border-[var(--primary)] bg-[#EEF1E4] text-[var(--primary)] text-sm flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{actionMsg}</span>
+        </div>
+      )}
+      {actionErr && <ErrorState message={actionErr} />}
+
+      {/* F7: Privacy-tiered Identity Panel */}
+      {item.visibility_level === 'approved_identity' ||
+      item.visibility_level === 'linked_school' ? (
+        <section className="p-6 rounded-xl border border-[var(--accent)] bg-[var(--bg)] space-y-3">
+          <div className="flex items-center gap-2 text-[var(--primary)] font-bold">
+            <ShieldCheck className="w-5 h-5 text-[var(--accent)]" />
+            <span>
+              Protected Identity Panel ({item.visibility_level === 'linked_school' ? 'Linked School View' : 'Approved View — Audit Logged'})
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+            <p>
+              <strong>Child Name:</strong> {item.child_name}
+            </p>
+            <p>
+              <strong>Target Class:</strong> {item.target_class}
+            </p>
+            {item.school_name && (
+              <p>
+                <strong>School:</strong> {item.school_name}
+              </p>
+            )}
+            <p>
+              <strong>Birth Reg Check:</strong>{' '}
+              {item.has_birth_certificate
+                ? `Verified (ends with ${item.birth_reg_last4 ?? '****'})`
+                : `No certificate (Temp ID: ${item.temp_id ?? 'N/A'})`}
+            </p>
+            {item.guardian_phone && (
+              <p>
+                <strong>Guardian Phone:</strong> {item.guardian_phone}
+              </p>
+            )}
+            {item.address && (
+              <p>
+                <strong>Address:</strong> {item.address}
+              </p>
+            )}
+          </div>
+          {item.photo_url && (
+            <img
+              src={item.photo_url}
+              alt="Child case photo"
+              className="w-32 h-32 object-cover rounded-xl border border-[var(--border)]"
+            />
+          )}
+        </section>
+      ) : (
+        <section className="p-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] flex items-center gap-3 text-sm text-[var(--muted)]">
+          <Lock className="w-5 h-5 text-[var(--accent)] shrink-0" />
+          <span>
+            Child name, photo, address, and guardian phone are hidden. Only admin-approved responsible supporters and the linked school can view identity fields.
+          </span>
+        </section>
+      )}
+
+      {/* Story */}
+      {item.story && (
+        <section className="p-5 rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+          <h2 className="font-bold mb-2">Case Summary</h2>
+          <p className="text-sm text-[var(--muted)] leading-relaxed">{item.story}</p>
+        </section>
+      )}
+
+      {/* F5: Take Responsibility & School Confirmation */}
+      {user?.role === 'supporter' &&
+        user.status === 'verified' &&
+        item.status === 'verified' &&
+        item.responsibility_status !== 'approved' && (
+          <section className="p-5 rounded-xl border border-[var(--accent)] bg-[var(--surface)] space-y-3">
+            <h2 className="font-bold">Take Full Responsibility</h2>
+            <p className="text-sm text-[var(--muted)]">
+              Request admin approval to become the responsible supporter for {item.case_code}.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                placeholder="Note for admin (optional)"
+                value={respNote}
+                onChange={(e) => setRespNote(e.target.value)}
+                className="touch-target flex-1 px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] text-sm"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  void runAction(async () => {
+                    await apiFetch(`/cases/${item.case_code}/responsibility`, {
+                      method: 'POST',
+                      body: JSON.stringify({ note: respNote || null }),
+                    });
+                  }, 'Responsibility request submitted for admin approval.')
+                }
+                className="touch-target px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-sm font-medium"
+              >
+                Request Responsibility
+              </button>
+            </div>
+          </section>
+        )}
+
+      {(user?.role === 'school' || user?.role === 'admin') &&
+        ['accepted', 'admitted', 'fees_paid'].includes(item.status) && (
+          <section className="p-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-3">
+            <h2 className="font-bold">School Confirmation</h2>
+            <div className="flex flex-wrap gap-2">
+              {item.status === 'accepted' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void runAction(async () => {
+                      await apiFetch(`/cases/${item.case_code}/school-confirm`, {
+                        method: 'POST',
+                        body: JSON.stringify({ action: 'confirm_admission' }),
+                      });
+                    }, 'Admission confirmed.')
+                  }
+                  className="touch-target px-4 py-2 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-sm font-medium"
+                >
+                  Confirm Admission
+                </button>
+              )}
+              {item.status === 'admitted' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void runAction(async () => {
+                      await apiFetch(`/cases/${item.case_code}/school-confirm`, {
+                        method: 'POST',
+                        body: JSON.stringify({ action: 'confirm_fees' }),
+                      });
+                    }, 'Fee receipt confirmed.')
+                  }
+                  className="touch-target px-4 py-2 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-sm font-medium"
+                >
+                  Confirm Fee Receipt
+                </button>
+              )}
+              {(item.status === 'admitted' || item.status === 'fees_paid') && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void runAction(async () => {
+                      await apiFetch(`/cases/${item.case_code}/school-confirm`, {
+                        method: 'POST',
+                        body: JSON.stringify({ action: 'complete' }),
+                      });
+                    }, 'Case marked completed.')
+                  }
+                  className="touch-target px-4 py-2 rounded-xl border border-[var(--primary)] text-[var(--primary)] text-sm font-medium"
+                >
+                  Mark Completed
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+
+      {/* F12: Item-wise Support */}
+      <section className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-4">
+        <h2 className="text-lg font-bold">Item-wise Needs & Pledges</h2>
+        {item.needs.length === 0 ? (
+          <p className="text-sm text-[var(--muted)]">No item-wise needs listed.</p>
+        ) : (
+          <div className="space-y-4">
+            {item.needs.map((n) => {
+              const reqAmt = Number(n.amount_required);
+              const pledgedAmt = Number(n.amount_pledged);
+              const pct = Math.min(100, Math.round((pledgedAmt / reqAmt) * 100));
+              const remaining = Math.max(0, reqAmt - pledgedAmt);
+              return (
+                <div
+                  key={n.id}
+                  className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] space-y-2"
+                >
+                  <div className="flex items-center justify-between text-sm font-medium">
+                    <span>
+                      {needLabel(n.need_type)} {n.description ? `— ${n.description}` : ''}
+                    </span>
+                    <span>
+                      ৳{pledgedAmt.toLocaleString()} / ৳{reqAmt.toLocaleString()} ({pct}%)
+                    </span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full bg-[var(--surface)] overflow-hidden border border-[var(--border)]">
+                    <div
+                      className="h-full bg-[var(--primary)] transition-all"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                  {user && remaining > 0 && item.status !== 'submitted' && (
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        type="number"
+                        min={1}
+                        max={remaining}
+                        placeholder={`Max ৳${remaining}`}
+                        value={pledgeAmounts[n.id] ?? ''}
+                        onChange={(e) =>
+                          setPledgeAmounts((prev) => ({ ...prev, [n.id]: e.target.value }))
+                        }
+                        className="touch-target w-36 px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void runAction(async () => {
+                            const amt = Number(pledgeAmounts[n.id] || remaining);
+                            await apiFetch(`/cases/${item.case_code}/pledges`, {
+                              method: 'POST',
+                              body: JSON.stringify({ need_id: n.id, amount: amt }),
+                            });
+                          }, 'Item pledge recorded.')
+                        }
+                        className="touch-target px-4 py-1.5 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-xs font-medium"
+                      >
+                        Pledge Item Support
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* F9: Food Support for child_working */}
+      {isChildWorking && (
+        <section className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-4">
+          <div>
+            <h2 className="text-lg font-bold">Monthly Food Support (Lost Income Offset)</h2>
+            <p className="text-xs text-[var(--muted)]">
+              Record pledges only (no real money). Support is never stopped automatically if attendance drops.
+            </p>
+          </div>
+
+          {foodPledges.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">No food support pledges yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {foodPledges.map((fp) => (
+                <div
+                  key={fp.id}
+                  className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] space-y-2"
+                >
+                  <div className="flex items-center justify-between text-sm font-semibold">
+                    <span>{fp.items_description}</span>
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-[#EEF1E4] text-[var(--primary)]">
+                      {fp.status} ({fp.months_count} months)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {fp.deliveries.map((d) => (
+                      <div
+                        key={d.id}
+                        className="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] flex items-center justify-between text-xs"
+                      >
+                        <span>
+                          M{d.month_number} ({d.month_label}): <strong>{d.status}</strong>
+                        </span>
+                        {(user?.id === fp.supporter_id || user?.role === 'admin') && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void runAction(async () => {
+                                await apiFetch(`/food-deliveries/${d.id}`, {
+                                  method: 'PATCH',
+                                  body: JSON.stringify({
+                                    status: d.status === 'delivered' ? 'pending' : 'delivered',
+                                  }),
+                                });
+                              }, 'Delivery status updated.')
+                            }
+                            className="underline text-[var(--primary)] font-medium"
+                          >
+                            Toggle
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {((user?.role === 'supporter' && user.status === 'verified') ||
+            user?.role === 'admin') && (
+            <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] space-y-3">
+              <h3 className="text-sm font-bold">Pledge Monthly Food Support</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  value={foodItems}
+                  onChange={(e) => setFoodItems(e.target.value)}
+                  placeholder="Monthly items"
+                  className="touch-target sm:col-span-2 px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={24}
+                  value={foodMonths}
+                  onChange={(e) => setFoodMonths(e.target.value)}
+                  placeholder="Months"
+                  className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  void runAction(async () => {
+                    await apiFetch(`/cases/${item.case_code}/food-pledges`, {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        items_description: foodItems,
+                        months_count: Number(foodMonths),
+                      }),
+                    });
+                  }, 'Food support pledge recorded.')
+                }
+                className="touch-target px-4 py-2 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-xs font-medium"
+              >
+                Record Food Pledge
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* F8: Barrier-based Action Plan */}
+      {item.action_tasks && item.action_tasks.length > 0 && (
+        <section className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-3">
+          <h2 className="text-lg font-bold">Barrier Action Plan</h2>
+          <ul className="space-y-2">
+            {item.action_tasks.map((task) => (
+              <li
+                key={task.id}
+                className="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--bg)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
+              >
+                <div>
+                  <p className="font-medium">{task.title}</p>
+                  <p className="text-xs text-[var(--muted)]">
+                    Barrier: {barrierLabel(task.barrier_code)} • Status: {task.status}
+                    {task.note ? ` • ${task.note}` : ''}
+                  </p>
+                </div>
+                {user && (
+                  <div className="flex gap-1.5">
+                    {(['pending', 'in_progress', 'completed'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() =>
+                          void runAction(async () => {
+                            await apiFetch(`/tasks/${task.id}`, {
+                              method: 'PATCH',
+                              body: JSON.stringify({ status: st }),
+                            });
+                          }, 'Task updated.')
+                        }
+                        className={`px-2.5 py-1 rounded-lg text-xs border ${
+                          task.status === st
+                            ? 'bg-[var(--primary)] text-[#FAF8F3] border-[var(--primary)]'
+                            : 'bg-[var(--surface)] border-[var(--border)]'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* F11: Attendance Follow-up (Chart + Text Table + Entry Form) */}
+      <section className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-4">
+        <h2 className="text-lg font-bold">Monthly Attendance Follow-up</h2>
+        {attendance.length === 0 ? (
+          <p className="text-sm text-[var(--muted)]">No monthly attendance records yet.</p>
+        ) : (
+          <>
+            {/* Simple accessible bar chart */}
+            <div className="flex items-end gap-4 h-36 p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] overflow-x-auto">
+              {attendance.map((rec) => {
+                const pct = Number(rec.percentage);
+                return (
+                  <div key={rec.id} className="flex flex-col items-center gap-1 min-w-[56px]">
+                    <span className="text-xs font-semibold">{pct}%</span>
+                    <div className="w-8 h-20 bg-[var(--surface)] rounded-md flex items-end overflow-hidden border border-[var(--border)]">
+                      <div
+                        className={`w-full ${
+                          rec.alert_triggered ? 'bg-[#B8943F]' : 'bg-[var(--primary)]'
+                        }`}
+                        style={{ height: `${Math.min(100, pct)}%` }}
+                      />
+                    </div>
+                    <span className="text-[11px] text-[var(--muted)]">{rec.month}</span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Accessible text table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[var(--border)] text-[var(--muted)]">
+                    <th className="py-2 pr-4">Month</th>
+                    <th className="py-2 pr-4">Days Open</th>
+                    <th className="py-2 pr-4">Days Present</th>
+                    <th className="py-2 pr-4">Attendance %</th>
+                    <th className="py-2">Alert</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {attendance.map((rec) => (
+                    <tr key={rec.id} className="border-b border-[var(--border)]">
+                      <td className="py-2 pr-4 font-mono">{rec.month}</td>
+                      <td className="py-2 pr-4">{rec.days_open}</td>
+                      <td className="py-2 pr-4">{rec.days_present}</td>
+                      <td className="py-2 pr-4 font-semibold">{rec.percentage}%</td>
+                      <td className="py-2">
+                        {rec.alert_triggered ? (
+                          <span className="inline-flex items-center gap-1 text-xs text-[#7D2E25] font-medium">
+                            <AlertTriangle className="w-3.5 h-3.5" /> Below 75%
+                          </span>
+                        ) : (
+                          'OK'
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {(user?.role === 'school' || user?.role === 'admin') && (
+          <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] space-y-3">
+            <h3 className="text-sm font-bold">Enter Monthly Attendance</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                type="text"
+                value={attMonth}
+                onChange={(e) => setAttMonth(e.target.value)}
+                placeholder="YYYY-MM"
+                className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+              />
+              <input
+                type="number"
+                min={1}
+                max={31}
+                value={attOpen}
+                onChange={(e) => setAttOpen(e.target.value)}
+                placeholder="Days open"
+                className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+              />
+              <input
+                type="number"
+                min={0}
+                max={31}
+                value={attPresent}
+                onChange={(e) => setAttPresent(e.target.value)}
+                placeholder="Days present"
+                className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                void runAction(async () => {
+                  await apiFetch(`/cases/${item.case_code}/attendance`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      month: attMonth,
+                      days_open: Number(attOpen),
+                      days_present: Number(attPresent),
+                    }),
+                  });
+                }, 'Attendance recorded.')
+              }
+              className="touch-target px-4 py-2 rounded-xl bg-[var(--primary)] text-[#FAF8F3] text-xs font-medium"
+            >
+              Save Attendance
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* F6: Status Timeline */}
+      {item.status_events && item.status_events.length > 0 && (
+        <section className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-3">
+          <h2 className="text-lg font-bold">Status Timeline</h2>
+          <ol className="space-y-2 border-l-2 border-[var(--accent)] pl-4">
+            {item.status_events.map((ev) => (
+              <li key={ev.id} className="text-sm">
+                <p className="font-semibold">
+                  {ev.from_status ? `${ev.from_status} → ` : ''}
+                  {ev.to_status}{' '}
+                  <span className="text-xs font-normal text-[var(--muted)]">
+                    ({ev.actor_role} • {new Date(ev.created_at).toLocaleDateString()})
+                  </span>
+                </p>
+                {ev.note && <p className="text-xs text-[var(--muted)]">{ev.note}</p>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {/* F10: Education Passport Transfer */}
+      {user && (
+        <section className="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-4">
+          <h2 className="text-lg font-bold">Education Passport (Transfers)</h2>
+          {transfers.length > 0 && (
+            <ul className="space-y-2 text-sm">
+              {transfers.map((tr) => (
+                <li
+                  key={tr.id}
+                  className="p-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <div>
+                    <p className="font-medium">
+                      {districtLabel(tr.from_district)} → {districtLabel(tr.to_district)} ({tr.status})
+                    </p>
+                    <p className="text-xs text-[var(--muted)]">{tr.reason}</p>
+                  </div>
+                  {user.role === 'admin' && tr.status === 'pending' && (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void runAction(async () => {
+                            await apiFetch(`/admin/transfers/${tr.id}/review`, {
+                              method: 'POST',
+                              body: JSON.stringify({ decision: 'approve' }),
+                            });
+                          }, 'Transfer approved.')
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[#FAF8F3] text-xs"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void runAction(async () => {
+                            await apiFetch(`/admin/transfers/${tr.id}/review`, {
+                              method: 'POST',
+                              body: JSON.stringify({ decision: 'reject' }),
+                            });
+                          }, 'Transfer rejected.')
+                        }
+                        className="px-3 py-1.5 rounded-lg border border-[#D7A69F] text-[#7D2E25] text-xs"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] space-y-3">
+            <h3 className="text-sm font-bold">Request Transfer</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select
+                value={transferDistrict}
+                onChange={(e) => setTransferDistrict(e.target.value)}
+                className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+              >
+                {lookups?.districts.map((d) => (
+                  <option key={d.code} value={d.code}>
+                    {lang === 'bn' ? d.name_bn : d.name_en}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={transferReason}
+                onChange={(e) => setTransferReason(e.target.value)}
+                placeholder="Reason for transfer"
+                className="touch-target px-3 py-2 rounded-xl border border-[var(--border)] text-sm"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                void runAction(async () => {
+                  await apiFetch(`/cases/${item.case_code}/transfers`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      to_district: transferDistrict,
+                      reason: transferReason || 'Family relocation',
+                    }),
+                  });
+                  setTransferReason('');
+                }, 'Transfer requested.')
+              }
+              className="touch-target px-4 py-2 rounded-xl border border-[var(--primary)] text-[var(--primary)] text-xs font-medium"
+            >
+              Submit Transfer Request
+            </button>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
