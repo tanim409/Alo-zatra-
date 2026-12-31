@@ -308,6 +308,14 @@ def test_status_transitions_over_pledge_and_attendance_alert(client: TestClient)
     assert r_food.status_code == 201
     assert len(r_food.json()["deliveries"]) == 3
 
+    # Duplicate active food pledge blocked (409)
+    r_food_dup = client.post(
+        f"/cases/{case_code}/food-pledges",
+        json={"items_description": "Another food pledge", "months_count": 2},
+        headers=supporter_headers,
+    )
+    assert r_food_dup.status_code == 409
+
     # Attendance: days_present > days_open -> 422
     r_bad_att = client.post(
         f"/cases/{case_code}/attendance",

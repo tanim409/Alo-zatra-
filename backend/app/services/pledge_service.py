@@ -3,6 +3,7 @@ import uuid
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.case import (
@@ -129,6 +130,18 @@ def create_food_pledge(
             detail="Food support pledges are for child_working cases",
         )
 
+    existing_active = db.scalar(
+        select(FoodPledge).where(
+            FoodPledge.case_id == case.id,
+            FoodPledge.status == "active",
+        )
+    )
+    if existing_active:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An active food support pledge already exists for this case",
+        )
+
     now = datetime.now(timezone.utc)
     pledge = FoodPledge(
         case_id=case.id,
@@ -150,7 +163,14 @@ def create_food_pledge(
             )
         )
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An active food support pledge already exists for this case",
+        )
     db.refresh(pledge)
     return pledge
 
@@ -175,7 +195,13 @@ def update_food_delivery(
     pledge = db.get(FoodPledge, delivery.pledge_id)
     if not pledge:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pledge not found")
-    if pledge.supporter_id != user.id and user.role != "admin":
+    case = db.get(ChildCase, pledge.case_id)
+    is_approved_responsible = (
+        case is not None
+        and case.responsible_supporter_id == user.id
+        and case.responsibility_status == "approved"
+    )
+    if user.role != "admin" and pledge.supporter_id != user.id and not is_approved_responsible:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
 
     delivery.status = req.status

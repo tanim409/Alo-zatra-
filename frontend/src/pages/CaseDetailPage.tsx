@@ -59,6 +59,8 @@ export function CaseDetailPage() {
   const [respConsent, setRespConsent] = useState(false);
   const [foodItems, setFoodItems] = useState('20kg rice, 3kg lentils, 2L oil');
   const [foodMonths, setFoodMonths] = useState('3');
+  const [showFoodModal, setShowFoodModal] = useState(false);
+  const [confirmDelivery, setConfirmDelivery] = useState<{ id: string; label: string } | null>(null);
   const [attMonth, setAttMonth] = useState('2026-04');
   const [attOpen, setAttOpen] = useState('22');
   const [attPresent, setAttPresent] = useState('20');
@@ -983,118 +985,268 @@ export function CaseDetailPage() {
         )}
 
       {/* F9: Food Support for child_working */}
-      {isChildWorking && (
-        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
-          <div>
-            <h2 className="text-lg font-bold">Monthly Food Support (Lost Income Offset)</h2>
-            <p className="text-xs text-muted">
-              Record pledges only (no real money). Support is never stopped automatically if attendance drops.
-            </p>
-          </div>
+      {isChildWorking && (() => {
+        const activePledge = foodPledges.find((fp) => fp.status === 'active') ?? foodPledges[0] ?? null;
+        const canPledgeFood =
+          !activePledge &&
+          ((user?.role === 'supporter' && user.status === 'verified') || user?.role === 'admin');
+        const formatMonthLabel = (ym: string) => {
+          const [y, m] = ym.split('-');
+          const d = new Date(Number(y), Number(m) - 1, 1);
+          return Number.isNaN(d.getTime())
+            ? ym
+            : d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+        };
 
-          {foodPledges.length === 0 ? (
-            <p className="text-sm text-muted">No food support pledges yet.</p>
-          ) : (
-            <div className="space-y-3">
-              {foodPledges.map((fp) => (
-                <div
-                  key={fp.id}
-                  className="p-4 rounded-2xl border border-border bg-bg space-y-2"
-                >
-                  <div className="flex items-center justify-between text-sm font-semibold">
-                    <span>{fp.items_description}</span>
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-soft text-primary">
-                      {fp.status} ({fp.months_count} months)
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {fp.deliveries.map((d) => (
-                      <div
-                        key={d.id}
-                        className="p-2.5 rounded-lg border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex items-center justify-between text-xs"
-                      >
-                        <span>
-                          M{d.month_number} ({d.month_label}): <strong>{d.status}</strong>
-                        </span>
-                        {(user?.id === fp.supporter_id || user?.role === 'admin') && (
-                          <button
-                            type="button"
-                            disabled={busyKey !== null}
-                            onClick={() =>
-                              void runAction(
-                                `del-${d.id}`,
-                                async () => {
-                                  await apiFetch(`/food-deliveries/${d.id}`, {
-                                    method: 'PATCH',
-                                    body: JSON.stringify({
-                                      status: d.status === 'delivered' ? 'pending' : 'delivered',
-                                    }),
-                                  });
-                                },
-                                'Delivery status updated.'
-                              )
-                            }
-                            className="px-2.5 py-1 rounded-[10px] border border-primary/40 text-primary font-medium hover:bg-soft disabled:opacity-60 transition"
-                          >
-                            {busyKey === `del-${d.id}` ? '...' : 'Toggle'}
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {((user?.role === 'supporter' && user.status === 'verified') ||
-            user?.role === 'admin') && (
-            <div className="p-4 rounded-2xl border border-border bg-bg space-y-3">
-              <h3 className="text-sm font-bold">Pledge Monthly Food Support</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input
-                  type="text"
-                  value={foodItems}
-                  onChange={(e) => setFoodItems(e.target.value)}
-                  placeholder="Monthly items"
-                  className="touch-target sm:col-span-2 px-3 py-2 rounded-2xl border border-border text-sm"
-                />
-                <input
-                  type="number"
-                  min={1}
-                  max={24}
-                  value={foodMonths}
-                  onChange={(e) => setFoodMonths(e.target.value)}
-                  placeholder="Months"
-                  className="touch-target px-3 py-2 rounded-2xl border border-border text-sm"
-                />
+        return (
+          <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold">Monthly Food Support (Lost Income Offset)</h2>
+                <p className="text-xs text-muted">
+                  Record pledges only (no real money). Support is never stopped automatically if attendance drops.
+                </p>
               </div>
+              {canPledgeFood && (
+                <button
+                  type="button"
+                  onClick={() => setShowFoodModal(true)}
+                  className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover transition shrink-0"
+                >
+                  Pledge food support
+                </button>
+              )}
+            </div>
+
+            {!activePledge ? (
+              <p className="text-sm text-muted">No active food support pledge yet.</p>
+            ) : (
+              (() => {
+                const deliveredCount = activePledge.deliveries.filter(
+                  (d) => d.status === 'delivered'
+                ).length;
+                const canUpdateDelivery =
+                  user !== null &&
+                  (user.role === 'admin' ||
+                    user.id === activePledge.supporter_id ||
+                    (item.responsible_supporter_id === user.id &&
+                      item.responsibility_status === 'approved'));
+
+                return (
+                  <div className="space-y-4">
+                    {/* Summary card */}
+                    <div className="p-4 rounded-2xl border border-border bg-bg grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">
+                      <div>
+                        <p className="text-xs text-muted">Items</p>
+                        <p className="font-semibold">{activePledge.items_description}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted">Duration</p>
+                        <p className="font-semibold">{activePledge.months_count} months</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted">Status</p>
+                        <span className="inline-block mt-0.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-soft text-primary capitalize">
+                          {activePledge.status}
+                        </span>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted">Progress</p>
+                        <p className="font-semibold text-primary">
+                          {deliveredCount} of {activePledge.months_count} months delivered
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Compact month rows */}
+                    <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
+                      {activePledge.deliveries.map((d) => {
+                        const isDelivered = d.status === 'delivered';
+                        const label = formatMonthLabel(d.month_label);
+                        return (
+                          <li
+                            key={d.id}
+                            className="px-4 py-3 flex items-center justify-between gap-3 text-sm"
+                          >
+                            <div className="flex items-center gap-3">
+                              <span className="font-medium w-24">{label}</span>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-xs font-medium border capitalize ${
+                                  isDelivered
+                                    ? 'bg-soft text-primary border-[#A5D3C4]'
+                                    : 'bg-[#FFF3EC] text-[#9A4212] border-[#F6D3BE]'
+                                }`}
+                              >
+                                {d.status}
+                              </span>
+                            </div>
+
+                            {canUpdateDelivery && (
+                              <div>
+                                {!isDelivered ? (
+                                  <button
+                                    type="button"
+                                    disabled={busyKey !== null}
+                                    onClick={() => setConfirmDelivery({ id: d.id, label })}
+                                    className="px-3 py-1.5 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
+                                  >
+                                    Mark delivered
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={busyKey !== null}
+                                    onClick={() =>
+                                      void runAction(
+                                        `del-${d.id}`,
+                                        async () => {
+                                          await apiFetch(`/food-deliveries/${d.id}`, {
+                                            method: 'PATCH',
+                                            body: JSON.stringify({ status: 'pending' }),
+                                          });
+                                        },
+                                        `Marked ${label} as pending.`
+                                      )
+                                    }
+                                    className="px-3 py-1.5 rounded-[10px] border border-border text-muted text-xs font-medium hover:bg-soft disabled:opacity-60 transition"
+                                  >
+                                    {busyKey === `del-${d.id}` ? 'Saving...' : 'Undo'}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })()
+            )}
+          </section>
+        );
+      })()}
+
+      {/* Pledge Food Support Modal */}
+      {showFoodModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pledge food support"
+          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void runAction(
+                'food-pledge',
+                async () => {
+                  await apiFetch(`/cases/${item.case_code}/food-pledges`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      items_description: foodItems,
+                      months_count: Number(foodMonths),
+                    }),
+                  });
+                  setShowFoodModal(false);
+                },
+                'Food support pledge recorded.'
+              );
+            }}
+            className="w-full max-w-md p-6 rounded-2xl border border-border bg-card shadow-xl space-y-4"
+          >
+            <h3 className="text-lg font-bold">Pledge Monthly Food Support</h3>
+            <div>
+              <label className="block text-xs font-medium mb-1">Monthly food items *</label>
+              <input
+                type="text"
+                required
+                minLength={3}
+                value={foodItems}
+                onChange={(e) => setFoodItems(e.target.value)}
+                className="touch-target w-full px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Duration (months) *</label>
+              <input
+                type="number"
+                required
+                min={1}
+                max={24}
+                value={foodMonths}
+                onChange={(e) => setFoodMonths(e.target.value)}
+                className="touch-target w-full px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowFoodModal(false)}
+                className="touch-target px-4 py-2 rounded-[10px] border border-border text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyKey !== null}
+                className="touch-target inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
+              >
+                {busyKey === 'food-pledge' && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{busyKey === 'food-pledge' ? 'Saving...' : 'Submit Pledge'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Confirm Mark Delivered Dialog */}
+      {confirmDelivery && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm delivery"
+          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-sm p-6 rounded-2xl border border-border bg-card shadow-xl space-y-4">
+            <h3 className="text-lg font-bold">Confirm food delivery</h3>
+            <p className="text-sm text-muted">
+              Mark monthly food support for <strong>{confirmDelivery.label}</strong> as delivered?
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelivery(null)}
+                className="touch-target px-4 py-2 rounded-[10px] border border-border text-sm"
+              >
+                Cancel
+              </button>
               <button
                 type="button"
                 disabled={busyKey !== null}
                 onClick={() =>
                   void runAction(
-                    'food-pledge',
+                    `del-${confirmDelivery.id}`,
                     async () => {
-                      await apiFetch(`/cases/${item.case_code}/food-pledges`, {
-                        method: 'POST',
-                        body: JSON.stringify({
-                          items_description: foodItems,
-                          months_count: Number(foodMonths),
-                        }),
+                      await apiFetch(`/food-deliveries/${confirmDelivery.id}`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ status: 'delivered' }),
                       });
+                      setConfirmDelivery(null);
                     },
-                    'Food support pledge recorded.'
+                    `Marked ${confirmDelivery.label} as delivered.`
                   )
                 }
-                className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
+                className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
               >
-                {busyKey === 'food-pledge' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{busyKey === 'food-pledge' ? 'Saving...' : 'Record Food Pledge'}</span>
+                {busyKey === `del-${confirmDelivery.id}` && (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                )}
+                <span>Confirm Delivered</span>
               </button>
             </div>
-          )}
-        </section>
+          </div>
+        </div>
       )}
 
       {/* F8: Barrier-based Action Plan */}

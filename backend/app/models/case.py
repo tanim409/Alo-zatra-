@@ -323,7 +323,15 @@ class FoodPledge(Base):
         back_populates="pledge", cascade="all, delete-orphan", order_by="FoodDelivery.month_number"
     )
 
-    __table_args__ = (CheckConstraint("months_count >= 1 AND months_count <= 24", name="ck_food_months"),)
+    __table_args__ = (
+        CheckConstraint("months_count >= 1 AND months_count <= 24", name="ck_food_months"),
+        Index(
+            "uq_food_pledges_one_active_per_case",
+            "case_id",
+            unique=True,
+            postgresql_where=text("status = 'active'"),
+        ),
+    )
 
 
 class FoodDelivery(Base):
