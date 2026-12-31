@@ -1,6 +1,7 @@
+import time
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import case as sa_case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -38,37 +39,44 @@ from app.services import attendance_service, pledge_service, privacy_service, re
 router = APIRouter(tags=["features"])
 
 
+_lookups_cache: tuple[float, LookupsOut] | None = None
+_LOOKUPS_TTL_SECONDS = 300.0
+
+
 @router.get("/public/stats", response_model=PublicStatsOut)
 def public_stats(db: Session = Depends(get_db)):
-    verified_count = (
-        db.scalar(
-            select(func.count(ChildCase.id)).where(
-                ChildCase.status.in_(["verified", "accepted", "admitted", "fees_paid", "completed"])
-            )
+    row = db.execute(
+        select(
+            func.count(
+                sa_case(
+                    (
+                        ChildCase.status.in_(
+                            ["verified", "accepted", "admitted", "fees_paid", "completed"]
+                        ),
+                        1,
+                    )
+                )
+            ).label("verified_count"),
+            func.count(sa_case((ChildCase.status == "verified", 1))).label("waiting_count"),
+            func.count(
+                sa_case((ChildCase.status.in_(["admitted", "fees_paid", "completed"]), 1))
+            ).label("admitted_count"),
         )
-        or 0
-    )
-    waiting_count = (
-        db.scalar(select(func.count(ChildCase.id)).where(ChildCase.status == "verified"))
-        or 0
-    )
-    admitted_count = (
-        db.scalar(
-            select(func.count(ChildCase.id)).where(
-                ChildCase.status.in_(["admitted", "fees_paid", "completed"])
-            )
-        )
-        or 0
-    )
+    ).one()
     return PublicStatsOut(
-        verified_count=verified_count,
-        waiting_count=waiting_count,
-        admitted_count=admitted_count,
+        verified_count=row.verified_count or 0,
+        waiting_count=row.waiting_count or 0,
+        admitted_count=row.admitted_count or 0,
     )
 
 
 @router.get("/public/lookups", response_model=LookupsOut)
 def public_lookups(db: Session = Depends(get_db)):
+    global _lookups_cache
+    now = time.monotonic()
+    if _lookups_cache is not None and (now - _lookups_cache[0]) < _LOOKUPS_TTL_SECONDS:
+        return _lookups_cache[1]
+
     districts = [
         DistrictOut.model_validate(d)
         for d in db.scalars(select(District).order_by(District.name_en.asc())).all()
@@ -81,7 +89,9 @@ def public_lookups(db: Session = Depends(get_db)):
         NeedTypeOut.model_validate(n)
         for n in db.scalars(select(NeedType).order_by(NeedType.id.asc())).all()
     ]
-    return LookupsOut(districts=districts, barriers=barriers, need_types=need_types)
+    result = LookupsOut(districts=districts, barriers=barriers, need_types=need_types)
+    _lookups_cache = (now, result)
+    return result
 
 
 @router.patch("/tasks/{task_id}", response_model=ActionTaskOut)
