@@ -211,7 +211,27 @@ export interface ResponsibilityRequest {
   case_id: string;
   supporter_id: string;
   status: string;
+  full_name?: string | null;
+  phone?: string | null;
+  occupation_or_org?: string | null;
+  support_type?: string;
+  selected_need_ids?: string[];
+  duration_months?: number;
+  monthly_cost?: string | null;
+  total_cost?: string | null;
+  privacy_consent?: boolean;
   note?: string | null;
+  decision_reason?: string | null;
+  created_at: string;
+}
+
+export interface CaseQuestion {
+  id: string;
+  case_id: string;
+  supporter_id: string;
+  message: string;
+  admin_reply?: string | null;
+  replied_at?: string | null;
   created_at: string;
 }
 

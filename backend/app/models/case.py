@@ -196,8 +196,26 @@ class ResponsibilityRequest(Base):
     )
     status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="pending"
-    )  # pending, approved, rejected
+    )  # pending, approved, rejected, cancelled
+    full_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    occupation_or_org: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    support_type: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="full", server_default="full"
+    )  # full, selected_needs
+    selected_need_ids: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default="[]"
+    )
+    duration_months: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=12, server_default="12"
+    )
+    monthly_cost: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    total_cost: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
+    privacy_consent: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     reviewed_by_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
@@ -393,4 +411,27 @@ class AttendanceRecord(Base):
         CheckConstraint("days_present >= 0", name="ck_attendance_days_present_nonneg"),
         CheckConstraint("days_present <= days_open", name="ck_attendance_present_le_open"),
         UniqueConstraint("case_id", "month", name="uq_attendance_case_month"),
+    )
+
+
+class CaseQuestion(Base):
+    __tablename__ = "case_questions"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    case_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    supporter_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True
+    )
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    admin_reply: Mapped[str | None] = mapped_column(Text, nullable=True)
+    replied_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
     )

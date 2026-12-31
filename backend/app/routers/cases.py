@@ -7,6 +7,9 @@ from app.core.deps import get_current_user, get_optional_user, require_roles
 from app.models.user import User
 from app.schemas.case import (
     CaseCreateRequest,
+    CaseQuestionCreate,
+    CaseQuestionOut,
+    CaseQuestionReply,
     CaseUpdateRequest,
     IdentityAuditLogOut,
     ResponsibilityRequestCreate,
@@ -132,6 +135,61 @@ def request_responsibility(
     db: Session = Depends(get_db),
 ):
     return case_service.request_responsibility(db, user, case_code, req)
+
+
+@router.get("/cases/{case_code}/responsibility/mine", response_model=ResponsibilityRequestOut | None)
+def get_my_responsibility_request(
+    case_code: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return case_service.get_my_responsibility_request(db, user, case_code)
+
+
+@router.post("/cases/{case_code}/responsibility/cancel", response_model=ResponsibilityRequestOut)
+def cancel_responsibility_request(
+    case_code: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return case_service.cancel_responsibility_request(db, user, case_code)
+
+
+@router.post("/cases/{case_code}/questions", response_model=CaseQuestionOut, status_code=201)
+def create_case_question(
+    case_code: str,
+    req: CaseQuestionCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return case_service.create_case_question(db, user, case_code, req)
+
+
+@router.get("/cases/{case_code}/questions", response_model=list[CaseQuestionOut])
+def list_case_questions(
+    case_code: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return case_service.list_case_questions(db, user, case_code)
+
+
+@router.get("/admin/questions", response_model=list[CaseQuestionOut])
+def list_all_questions_admin(
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return case_service.list_all_questions_admin(db)
+
+
+@router.post("/admin/questions/{question_id}/reply", response_model=CaseQuestionOut)
+def reply_case_question(
+    question_id: uuid.UUID,
+    req: CaseQuestionReply,
+    admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return case_service.reply_case_question(db, admin, question_id, req)
 
 
 @router.get("/admin/responsibility-requests", response_model=list[ResponsibilityRequestOut])

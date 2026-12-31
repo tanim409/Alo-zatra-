@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
 import type {
   CaseItem,
+  CaseQuestion,
   ChildReport,
   IdentityAuditLog,
   ResponsibilityRequest,
@@ -23,6 +24,9 @@ export function AdminPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [auditLogs, setAuditLogs] = useState<IdentityAuditLog[]>([]);
   const [reports, setReports] = useState<ChildReport[]>([]);
+  const [questions, setQuestions] = useState<CaseQuestion[]>([]);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [respReasons, setRespReasons] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [verifyNote, setVerifyNote] = useState('Verified after document & community check');
@@ -32,13 +36,14 @@ export function AdminPage() {
     setLoading(true);
     setError(null);
     try {
-      const [q, unc, rr, us, logs, reps] = await Promise.all([
+      const [q, unc, rr, us, logs, reps, qs] = await Promise.all([
         apiFetch<CaseItem[]>('/cases/queue'),
         apiFetch<CaseItem[]>('/admin/unclaimed-cases'),
         apiFetch<ResponsibilityRequest[]>('/admin/responsibility-requests?status=pending'),
         apiFetch<User[]>('/admin/users'),
         apiFetch<IdentityAuditLog[]>('/admin/audit-logs'),
         apiFetch<ChildReport[]>('/reports'),
+        apiFetch<CaseQuestion[]>('/admin/questions'),
       ]);
       setQueue(q);
       setUnclaimed(unc);
@@ -46,6 +51,7 @@ export function AdminPage() {
       setUsers(us);
       setAuditLogs(logs);
       setReports(reps);
+      setQuestions(qs);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin console');
     } finally {
@@ -77,11 +83,29 @@ export function AdminPage() {
     try {
       await apiFetch(`/admin/responsibility-requests/${reqId}/review`, {
         method: 'POST',
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({
+          decision,
+          note: respReasons[reqId] || undefined,
+        }),
       });
       await loadAdminData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Review failed');
+    }
+  };
+
+  const handleReplyQuestion = async (qId: string) => {
+    const reply = (replyDrafts[qId] || '').trim();
+    if (reply.length < 2) return;
+    try {
+      await apiFetch(`/admin/questions/${qId}/reply`, {
+        method: 'POST',
+        body: JSON.stringify({ reply }),
+      });
+      setReplyDrafts((prev) => ({ ...prev, [qId]: '' }));
+      await loadAdminData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Reply failed');
     }
   };
 
@@ -158,27 +182,59 @@ export function AdminPage() {
             {respRequests.map((rr) => (
               <div
                 key={rr.id}
-                className="p-4 rounded-xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm"
+                className="p-4 rounded-xl border border-border bg-bg space-y-3 text-sm"
               >
-                <div>
-                  <p className="font-mono text-xs text-muted">Case ID: {rr.case_id}</p>
-                  <p className="font-medium mt-0.5">{rr.note || 'Supporter requested full responsibility'}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+                  <p>
+                    <strong>Applicant:</strong> {rr.full_name || 'N/A'} ({rr.phone || 'No phone'})
+                  </p>
+                  <p>
+                    <strong>Occupation / Org:</strong> {rr.occupation_or_org || 'N/A'}
+                  </p>
+                  <p>
+                    <strong>Support:</strong> {rr.support_type} • {rr.duration_months} months
+                  </p>
+                  <p>
+                    <strong>Cost:</strong>{' '}
+                    {rr.monthly_cost ? `৳${Number(rr.monthly_cost).toLocaleString()}/mo` : '—'} • Total:{' '}
+                    {rr.total_cost ? `৳${Number(rr.total_cost).toLocaleString()}` : '—'}
+                  </p>
+                  <p>
+                    <strong>Privacy consent:</strong> {rr.privacy_consent ? 'Yes' : 'No'}
+                  </p>
+                  <p className="font-mono text-muted">Case ID: {rr.case_id}</p>
                 </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleReviewResp(rr.id, 'approve')}
-                    className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
-                  >
-                    {lang === 'bn' ? 'অনুমোদন' : 'Approve'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleReviewResp(rr.id, 'reject')}
-                    className="touch-target px-4 py-2 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
-                  >
-                    {lang === 'bn' ? 'বাতিল' : 'Reject'}
-                  </button>
+                {rr.note && (
+                  <p className="text-xs text-muted">
+                    <strong>Note:</strong> {rr.note}
+                  </p>
+                )}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    placeholder="Decision reason / note (required if rejecting)"
+                    value={respReasons[rr.id] ?? ''}
+                    onChange={(e) =>
+                      setRespReasons((prev) => ({ ...prev, [rr.id]: e.target.value }))
+                    }
+                    className="touch-target flex-1 px-3 py-1.5 rounded-[10px] border border-border bg-card text-xs"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleReviewResp(rr.id, 'approve')}
+                      className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                    >
+                      {lang === 'bn' ? 'অনুমোদন' : 'Approve'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleReviewResp(rr.id, 'reject')}
+                      className="touch-target px-4 py-2 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
+                    >
+                      {lang === 'bn' ? 'বাতিল' : 'Reject'}
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -239,6 +295,47 @@ export function AdminPage() {
                     {lang === 'bn' ? 'বাতিল' : 'Reject'}
                   </button>
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Supporter Questions */}
+      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+        <h2 className="text-xl font-bold">
+          {lang === 'bn' ? 'সহায়তাকারীদের প্রশ্ন' : 'Supporter Questions'}
+        </h2>
+        {questions.length === 0 ? (
+          <p className="text-sm text-muted">No questions asked yet.</p>
+        ) : (
+          <div className="space-y-3">
+            {questions.map((q) => (
+              <div key={q.id} className="p-4 rounded-xl border border-border bg-bg space-y-2 text-sm">
+                <p className="font-medium">Q: {q.message}</p>
+                <p className="text-xs text-muted font-mono">Case ID: {q.case_id}</p>
+                {q.admin_reply ? (
+                  <p className="text-xs text-primary font-medium">Replied: {q.admin_reply}</p>
+                ) : (
+                  <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                    <input
+                      type="text"
+                      placeholder="Write a reply to the supporter..."
+                      value={replyDrafts[q.id] ?? ''}
+                      onChange={(e) =>
+                        setReplyDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
+                      }
+                      className="touch-target flex-1 px-3 py-1.5 rounded-[10px] border border-border bg-card text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleReplyQuestion(q.id)}
+                      className="touch-target px-4 py-1.5 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                    >
+                      Send Reply
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>

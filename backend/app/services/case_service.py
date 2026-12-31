@@ -12,6 +12,7 @@ from app.core.storage import StorageService
 from app.models.case import (
     ActionTask,
     CaseNeed,
+    CaseQuestion,
     CaseStatusEvent,
     ChildCase,
     IdentityAuditLog,
@@ -22,6 +23,8 @@ from app.models.notification import Notification
 from app.models.user import User
 from app.schemas.case import (
     CaseCreateRequest,
+    CaseQuestionCreate,
+    CaseQuestionReply,
     CaseUpdateRequest,
     ResponsibilityRequestCreate,
     ResponsibilityReviewRequest,
@@ -409,6 +412,11 @@ def request_responsibility(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only verified supporters can request full responsibility",
         )
+    if not req.privacy_consent:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Privacy consent is required before submitting a responsibility request",
+        )
     case = get_case_by_code(db, case_code)
     if case.status != "verified":
         raise HTTPException(
@@ -434,10 +442,44 @@ def request_responsibility(
             detail="You already have a pending responsibility request for this case",
         )
 
+    if req.support_type == "selected_needs" and not req.selected_need_ids:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Select at least one need when choosing selected needs",
+        )
+
+    # Calculate monthly & total cost from database needs / estimated_monthly_cost
+    selected_set = set(req.selected_need_ids)
+    relevant_needs = [
+        n
+        for n in case.needs
+        if req.support_type == "full" or str(n.id) in selected_set
+    ]
+    monthly_sum = sum(
+        (max(n.amount_required - n.amount_pledged, 0) for n in relevant_needs if n.frequency == "monthly" or n.need_type == "food_support"),
+        0,
+    )
+    one_time_sum = sum(
+        (max(n.amount_required - n.amount_pledged, 0) for n in relevant_needs if n.frequency != "monthly" and n.need_type != "food_support"),
+        0,
+    )
+    if req.support_type == "full" and monthly_sum == 0 and case.estimated_monthly_cost:
+        monthly_sum = case.estimated_monthly_cost
+    total_cost = one_time_sum + (monthly_sum * req.duration_months)
+
     rr = ResponsibilityRequest(
         case_id=case.id,
         supporter_id=user.id,
         status="pending",
+        full_name=req.full_name.strip(),
+        phone=req.phone.strip(),
+        occupation_or_org=req.occupation_or_org.strip(),
+        support_type=req.support_type,
+        selected_need_ids=req.selected_need_ids,
+        duration_months=req.duration_months,
+        monthly_cost=monthly_sum,
+        total_cost=total_cost,
+        privacy_consent=req.privacy_consent,
         note=req.note,
     )
     db.add(rr)
@@ -450,9 +492,56 @@ def request_responsibility(
             admin.id,
             case.id,
             f"Responsibility request for {case.case_code}",
-            f"{user.full_name} requested responsibility for case {case.case_code}.",
+            f"{req.full_name} ({req.occupation_or_org}) requested responsibility for {case.case_code}.",
         )
 
+    db.commit()
+    db.refresh(rr)
+    return rr
+
+
+def get_my_responsibility_request(
+    db: Session, user: User, case_code: str
+) -> ResponsibilityRequest | None:
+    case = get_case_by_code(db, case_code)
+    return db.scalar(
+        select(ResponsibilityRequest)
+        .where(
+            ResponsibilityRequest.case_id == case.id,
+            ResponsibilityRequest.supporter_id == user.id,
+            ResponsibilityRequest.status != "cancelled",
+        )
+        .order_by(ResponsibilityRequest.created_at.desc())
+        .limit(1)
+    )
+
+
+def cancel_responsibility_request(
+    db: Session, user: User, case_code: str
+) -> ResponsibilityRequest:
+    case = get_case_by_code(db, case_code)
+    rr = db.scalar(
+        select(ResponsibilityRequest).where(
+            ResponsibilityRequest.case_id == case.id,
+            ResponsibilityRequest.supporter_id == user.id,
+            ResponsibilityRequest.status == "pending",
+        )
+    )
+    if not rr:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No pending responsibility request found to cancel",
+        )
+    rr.status = "cancelled"
+    other_pending = db.scalar(
+        select(ResponsibilityRequest).where(
+            ResponsibilityRequest.case_id == case.id,
+            ResponsibilityRequest.id != rr.id,
+            ResponsibilityRequest.status == "pending",
+        )
+    )
+    if not other_pending and case.responsibility_status == "requested":
+        case.responsibility_status = "none"
     db.commit()
     db.refresh(rr)
     return rr
@@ -483,6 +572,7 @@ def review_responsibility(
     now = datetime.now(timezone.utc)
     rr.reviewed_by_id = admin.id
     rr.reviewed_at = now
+    rr.decision_reason = req.note
 
     if req.decision == "approve":
         if case.responsible_supporter_id is not None and case.responsibility_status == "approved":
@@ -621,3 +711,64 @@ def list_identity_audit_logs(db: Session, case_code: str | None = None) -> list[
         case = get_case_by_code(db, case_code)
         stmt = stmt.where(IdentityAuditLog.case_id == case.id)
     return list(db.scalars(stmt.limit(200)).all())
+
+
+def create_case_question(
+    db: Session, user: User, case_code: str, req: CaseQuestionCreate
+) -> CaseQuestion:
+    case = get_case_by_code(db, case_code)
+    q = CaseQuestion(
+        case_id=case.id,
+        supporter_id=user.id,
+        message=req.message.strip(),
+    )
+    db.add(q)
+    admins = db.scalars(select(User).where(User.role == "admin")).all()
+    for admin in admins:
+        _create_notification(
+            db,
+            admin.id,
+            case.id,
+            f"New question on {case.case_code}",
+            f"{user.full_name} asked: {req.message.strip()[:120]}",
+        )
+    db.commit()
+    db.refresh(q)
+    return q
+
+
+def list_case_questions(db: Session, user: User, case_code: str) -> list[CaseQuestion]:
+    case = get_case_by_code(db, case_code)
+    stmt = select(CaseQuestion).where(CaseQuestion.case_id == case.id)
+    if user.role != "admin":
+        stmt = stmt.where(CaseQuestion.supporter_id == user.id)
+    return list(db.scalars(stmt.order_by(CaseQuestion.created_at.desc())).all())
+
+
+def list_all_questions_admin(db: Session) -> list[CaseQuestion]:
+    return list(
+        db.scalars(select(CaseQuestion).order_by(CaseQuestion.created_at.desc()).limit(100)).all()
+    )
+
+
+def reply_case_question(
+    db: Session, admin: User, question_id: uuid.UUID, req: CaseQuestionReply
+) -> CaseQuestion:
+    q = db.get(CaseQuestion, question_id)
+    if not q:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found")
+    q.admin_reply = req.reply.strip()
+    q.replied_by_id = admin.id
+    q.replied_at = datetime.now(timezone.utc)
+    case = db.get(ChildCase, q.case_id)
+    code = case.case_code if case else "case"
+    _create_notification(
+        db,
+        q.supporter_id,
+        q.case_id,
+        f"Admin replied on {code}",
+        req.reply.strip(),
+    )
+    db.commit()
+    db.refresh(q)
+    return q

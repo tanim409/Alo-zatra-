@@ -21,8 +21,10 @@ import { apiFetch } from '../lib/api';
 import type {
   AttendanceRecord,
   CaseItem,
+  CaseQuestion,
   CaseTransfer,
   FoodPledge,
+  ResponsibilityRequest,
 } from '../types';
 
 export function CaseDetailPage() {
@@ -42,7 +44,19 @@ export function CaseDetailPage() {
 
   // Forms state
   const [pledgeAmounts, setPledgeAmounts] = useState<Record<string, string>>({});
+  const [myRespReq, setMyRespReq] = useState<ResponsibilityRequest | null>(null);
+  const [questions, setQuestions] = useState<CaseQuestion[]>([]);
+  const [showAskModal, setShowAskModal] = useState(false);
+  const [askMessage, setAskMessage] = useState('');
+  const [showRespModal, setShowRespModal] = useState(false);
+  const [respFullName, setRespFullName] = useState(user?.full_name ?? '');
+  const [respPhone, setRespPhone] = useState(user?.phone ?? '');
+  const [respOrg, setRespOrg] = useState(user?.organization_name ?? '');
+  const [respSupportType, setRespSupportType] = useState<'full' | 'selected_needs'>('full');
+  const [respSelectedNeeds, setRespSelectedNeeds] = useState<string[]>([]);
+  const [respDuration, setRespDuration] = useState('12');
   const [respNote, setRespNote] = useState('');
+  const [respConsent, setRespConsent] = useState(false);
   const [foodItems, setFoodItems] = useState('20kg rice, 3kg lentils, 2L oil');
   const [foodMonths, setFoodMonths] = useState('3');
   const [attMonth, setAttMonth] = useState('2026-04');
@@ -65,8 +79,14 @@ export function CaseDetailPage() {
       setFoodPledges(fp);
       setAttendance(att);
       if (user) {
-        const tr = await apiFetch<CaseTransfer[]>(`/cases/${code}/transfers`).catch(() => []);
+        const [tr, mineResp, qs] = await Promise.all([
+          apiFetch<CaseTransfer[]>(`/cases/${code}/transfers`).catch(() => []),
+          apiFetch<ResponsibilityRequest | null>(`/cases/${code}/responsibility/mine`).catch(() => null),
+          apiFetch<CaseQuestion[]>(`/cases/${code}/questions`).catch(() => []),
+        ]);
         setTransfers(tr);
+        setMyRespReq(mineResp);
+        setQuestions(qs);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : t.errorGeneric);
@@ -537,44 +557,355 @@ export function CaseDetailPage() {
 
       {user?.role === 'supporter' &&
         user.status === 'verified' &&
-        item.status === 'verified' &&
-        item.responsibility_status !== 'approved' && (
-          <section className="p-5 rounded-2xl border border-primary/40 bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-3">
-            <h2 className="font-bold">Take Full Responsibility</h2>
-            <p className="text-sm text-muted">
-              Request admin approval to become the responsible supporter for {item.case_code}.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="text"
-                placeholder="Note for admin (optional)"
-                value={respNote}
-                onChange={(e) => setRespNote(e.target.value)}
-                className="touch-target flex-1 px-3.5 py-2 rounded-2xl border border-border bg-bg text-sm"
-              />
-              <button
-                type="button"
-                disabled={busyKey !== null}
-                onClick={() =>
-                  void runAction(
-                    'resp-req',
-                    async () => {
-                      await apiFetch(`/cases/${item.case_code}/responsibility`, {
-                        method: 'POST',
-                        body: JSON.stringify({ note: respNote || null }),
-                      });
-                    },
-                    'Responsibility request submitted for admin approval.'
-                  )
-                }
-                className="touch-target inline-flex items-center gap-1.5 px-5 py-2.5 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
-              >
-                {busyKey === 'resp-req' && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>{busyKey === 'resp-req' ? 'Submitting...' : 'Request Responsibility'}</span>
-              </button>
+        item.status === 'verified' && (
+          <section className="p-6 rounded-2xl border border-primary/30 bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold">Support &amp; Responsibility</h2>
+                <p className="text-sm text-muted">
+                  Ask a question to the team or apply to take full responsibility for {item.case_code}.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowAskModal(true)}
+                  className="touch-target px-4 py-2.5 rounded-[10px] border border-primary text-primary text-sm font-medium hover:bg-soft transition"
+                >
+                  Ask a question
+                </button>
+
+                {!myRespReq ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRespFullName(user.full_name || '');
+                      setRespPhone(user.phone || '');
+                      setRespOrg(user.organization_name || '');
+                      setShowRespModal(true);
+                    }}
+                    className="touch-target px-5 py-2.5 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover transition"
+                  >
+                    Take responsibility
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border capitalize ${
+                        myRespReq.status === 'approved'
+                          ? 'bg-soft text-primary border-primary/40'
+                          : myRespReq.status === 'rejected'
+                          ? 'bg-[#FDECEC] text-[#8F2424] border-[#F5C2C2]'
+                          : 'bg-[#FFF3EC] text-[#9A4212] border-[#F6D3BE]'
+                      }`}
+                    >
+                      Request: {myRespReq.status}
+                    </span>
+                    {myRespReq.status === 'pending' && (
+                      <button
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() =>
+                          void runAction(
+                            'cancel-resp',
+                            async () => {
+                              await apiFetch(`/cases/${item.case_code}/responsibility/cancel`, {
+                                method: 'POST',
+                              });
+                            },
+                            'Responsibility request cancelled.'
+                          )
+                        }
+                        className="touch-target px-3.5 py-2 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] disabled:opacity-60 transition"
+                      >
+                        {busyKey === 'cancel-resp' ? 'Cancelling...' : 'Cancel request'}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
+
+            {myRespReq?.status === 'rejected' && myRespReq.decision_reason && (
+              <p className="text-xs text-[#8F2424] bg-[#FDECEC] border border-[#F5C2C2] rounded-xl p-3">
+                <strong>Rejection reason:</strong> {myRespReq.decision_reason}
+              </p>
+            )}
+
+            {questions.length > 0 && (
+              <div className="pt-3 border-t border-border space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-muted">
+                  Your Questions
+                </h3>
+                {questions.map((q) => (
+                  <div key={q.id} className="p-3 rounded-xl border border-border bg-bg text-xs space-y-1">
+                    <p className="font-medium text-text">Q: {q.message}</p>
+                    {q.admin_reply ? (
+                      <p className="text-primary font-medium">Admin reply: {q.admin_reply}</p>
+                    ) : (
+                      <p className="text-muted">Waiting for admin reply...</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         )}
+
+      {/* Ask a Question Modal */}
+      {showAskModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ask a question"
+          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void runAction(
+                'ask-q',
+                async () => {
+                  await apiFetch(`/cases/${item.case_code}/questions`, {
+                    method: 'POST',
+                    body: JSON.stringify({ message: askMessage }),
+                  });
+                  setAskMessage('');
+                  setShowAskModal(false);
+                },
+                'Question sent to admin.'
+              );
+            }}
+            className="w-full max-w-md p-6 rounded-2xl border border-border bg-card shadow-xl space-y-4"
+          >
+            <h3 className="text-lg font-bold">Ask a question about {item.case_code}</h3>
+            <textarea
+              rows={4}
+              required
+              minLength={3}
+              placeholder="Write your question for the admin team..."
+              value={askMessage}
+              onChange={(e) => setAskMessage(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAskModal(false)}
+                className="touch-target px-4 py-2 rounded-[10px] border border-border text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyKey !== null}
+                className="touch-target inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
+              >
+                {busyKey === 'ask-q' && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{busyKey === 'ask-q' ? 'Sending...' : 'Send Question'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Take Responsibility Modal */}
+      {showRespModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Take responsibility"
+          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 overflow-y-auto"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void runAction(
+                'resp-req',
+                async () => {
+                  await apiFetch(`/cases/${item.case_code}/responsibility`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      full_name: respFullName,
+                      phone: respPhone,
+                      occupation_or_org: respOrg,
+                      support_type: respSupportType,
+                      selected_need_ids: respSupportType === 'selected_needs' ? respSelectedNeeds : [],
+                      duration_months: Number(respDuration),
+                      note: respNote || null,
+                      privacy_consent: respConsent,
+                    }),
+                  });
+                  setShowRespModal(false);
+                },
+                'Responsibility request submitted for admin approval.'
+              );
+            }}
+            className="w-full max-w-lg p-6 rounded-2xl border border-border bg-card shadow-xl space-y-4 my-8"
+          >
+            <h3 className="text-lg font-bold">Take Responsibility — {item.case_code}</h3>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">Full name *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={respFullName}
+                  onChange={(e) => setRespFullName(e.target.value)}
+                  className="touch-target w-full px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Phone *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={6}
+                  value={respPhone}
+                  onChange={(e) => setRespPhone(e.target.value)}
+                  className="touch-target w-full px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">Occupation / Organisation *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={respOrg}
+                  onChange={(e) => setRespOrg(e.target.value)}
+                  className="touch-target w-full px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Duration (months) *</label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={36}
+                  value={respDuration}
+                  onChange={(e) => setRespDuration(e.target.value)}
+                  className="touch-target w-full px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium mb-1">Support type *</label>
+              <select
+                value={respSupportType}
+                onChange={(e) => setRespSupportType(e.target.value as 'full' | 'selected_needs')}
+                className="touch-target w-full px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
+              >
+                <option value="full">Full support (all needs)</option>
+                <option value="selected_needs">Selected needs only</option>
+              </select>
+            </div>
+
+            {respSupportType === 'selected_needs' && (
+              <div className="p-3 rounded-xl border border-border bg-bg space-y-2">
+                <p className="text-xs font-medium">Select needs to cover:</p>
+                {item.needs.map((n) => (
+                  <label key={n.id} className="flex items-center gap-2 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={respSelectedNeeds.includes(n.id)}
+                      onChange={() =>
+                        setRespSelectedNeeds((prev) =>
+                          prev.includes(n.id) ? prev.filter((x) => x !== n.id) : [...prev, n.id]
+                        )
+                      }
+                      className="w-4 h-4 accent-primary"
+                    />
+                    <span>
+                      {needLabel(n.need_type)} — ৳{Number(n.amount_required).toLocaleString()} (
+                      {n.frequency === 'monthly' || n.need_type === 'food_support' ? 'Monthly' : 'One-time'})
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-medium mb-1">Optional note</label>
+              <textarea
+                rows={2}
+                value={respNote}
+                onChange={(e) => setRespNote(e.target.value)}
+                className="w-full px-3 py-2 rounded-[10px] border border-border bg-bg text-sm"
+              />
+            </div>
+
+            {/* Monthly and total cost preview */}
+            {(() => {
+              const months = Math.max(1, Number(respDuration) || 1);
+              const relevant = item.needs.filter(
+                (n) => respSupportType === 'full' || respSelectedNeeds.includes(n.id)
+              );
+              const monthly = relevant
+                .filter((n) => n.frequency === 'monthly' || n.need_type === 'food_support')
+                .reduce((acc, n) => acc + Math.max(0, Number(n.amount_required) - Number(n.amount_pledged)), 0);
+              const oneTime = relevant
+                .filter((n) => n.frequency !== 'monthly' && n.need_type !== 'food_support')
+                .reduce((acc, n) => acc + Math.max(0, Number(n.amount_required) - Number(n.amount_pledged)), 0);
+              const effMonthly =
+                respSupportType === 'full' && monthly === 0 && item.estimated_monthly_cost
+                  ? Number(item.estimated_monthly_cost)
+                  : monthly;
+              const total = oneTime + effMonthly * months;
+              return (
+                <div className="p-3.5 rounded-xl border border-border bg-soft grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p className="text-xs text-muted">Estimated monthly cost</p>
+                    <p className="font-bold text-primary">৳{effMonthly.toLocaleString()} / mo</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted">Estimated total ({months} mo)</p>
+                    <p className="font-bold text-text">৳{total.toLocaleString()}</p>
+                  </div>
+                </div>
+              );
+            })()}
+
+            <label className="flex items-start gap-2.5 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                required
+                checked={respConsent}
+                onChange={(e) => setRespConsent(e.target.checked)}
+                className="w-4 h-4 mt-0.5 accent-primary"
+              />
+              <span>
+                I agree to protect the child&apos;s identity, never share private details publicly, and follow ShikkhaSetu&apos;s child safeguarding policy. *
+              </span>
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowRespModal(false)}
+                className="touch-target px-4 py-2 rounded-[10px] border border-border text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyKey !== null}
+                className="touch-target inline-flex items-center gap-1.5 px-5 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
+              >
+                {busyKey === 'resp-req' && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{busyKey === 'resp-req' ? 'Submitting...' : 'Submit Request'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {(user?.role === 'school' || user?.role === 'admin') &&
         ['accepted', 'admitted', 'fees_paid'].includes(item.status) && (

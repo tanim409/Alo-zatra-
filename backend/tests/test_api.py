@@ -164,14 +164,67 @@ def test_privacy_tiers_and_audit_log(client: TestClient, db_session: Session):
     assert "school_name" not in r_sup
     assert "workplace_name" not in r_sup
 
-    # 3. Request & approve responsibility
+    # 3. Request & approve responsibility (consent required; duplicate blocked)
+    rr_no_consent = client.post(
+        f"/cases/{case_code}/responsibility",
+        json={
+            "full_name": "Test Supporter",
+            "phone": "+8801700000000",
+            "occupation_or_org": "Test NGO",
+            "support_type": "full",
+            "duration_months": 12,
+            "privacy_consent": False,
+        },
+        headers=supporter_headers,
+    )
+    assert rr_no_consent.status_code == 422
+
     rr = client.post(
         f"/cases/{case_code}/responsibility",
-        json={"note": "We will support"},
+        json={
+            "full_name": "Test Supporter",
+            "phone": "+8801700000000",
+            "occupation_or_org": "Test NGO",
+            "support_type": "full",
+            "duration_months": 12,
+            "privacy_consent": True,
+            "note": "We will support",
+        },
         headers=supporter_headers,
     )
     assert rr.status_code == 201
     req_id = rr.json()["id"]
+
+    # Duplicate request blocked (409)
+    rr_dup = client.post(
+        f"/cases/{case_code}/responsibility",
+        json={
+            "full_name": "Test Supporter",
+            "phone": "+8801700000000",
+            "occupation_or_org": "Test NGO",
+            "support_type": "full",
+            "duration_months": 12,
+            "privacy_consent": True,
+        },
+        headers=supporter_headers,
+    )
+    assert rr_dup.status_code == 409
+
+    # Ask a question & admin reply
+    q_resp = client.post(
+        f"/cases/{case_code}/questions",
+        json={"message": "What school supplies are needed first?"},
+        headers=supporter_headers,
+    )
+    assert q_resp.status_code == 201
+    q_id = q_resp.json()["id"]
+    q_rep = client.post(
+        f"/admin/questions/{q_id}/reply",
+        json={"reply": "Books and uniform are needed first."},
+        headers=admin_headers,
+    )
+    assert q_rep.status_code == 200
+    assert q_rep.json()["admin_reply"] == "Books and uniform are needed first."
 
     school_user = db_session.scalar(select(User).where(User.email == "school@test.org"))
     rev = client.post(

@@ -202,7 +202,14 @@ class VerifyCaseRequest(BaseModel):
 
 
 class ResponsibilityRequestCreate(BaseModel):
+    full_name: str = Field(min_length=2, max_length=160)
+    phone: str = Field(min_length=6, max_length=40)
+    occupation_or_org: str = Field(min_length=2, max_length=200)
+    support_type: Literal["full", "selected_needs"] = "full"
+    selected_need_ids: list[str] = Field(default_factory=list)
+    duration_months: int = Field(ge=1, le=36, default=12)
     note: str | None = Field(default=None, max_length=500)
+    privacy_consent: bool
 
 
 class ResponsibilityReviewRequest(BaseModel):
@@ -216,7 +223,37 @@ class ResponsibilityRequestOut(BaseModel):
     case_id: uuid.UUID
     supporter_id: uuid.UUID
     status: str
+    full_name: str | None = None
+    phone: str | None = None
+    occupation_or_org: str | None = None
+    support_type: str = "full"
+    selected_need_ids: list[str] = []
+    duration_months: int = 12
+    monthly_cost: Decimal | None = None
+    total_cost: Decimal | None = None
+    privacy_consent: bool = False
     note: str | None = None
+    decision_reason: str | None = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class CaseQuestionCreate(BaseModel):
+    message: str = Field(min_length=3, max_length=1000)
+
+
+class CaseQuestionReply(BaseModel):
+    reply: str = Field(min_length=2, max_length=1000)
+
+
+class CaseQuestionOut(BaseModel):
+    id: uuid.UUID
+    case_id: uuid.UUID
+    supporter_id: uuid.UUID
+    message: str
+    admin_reply: str | None = None
+    replied_at: datetime | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
