@@ -87,12 +87,15 @@ def create_item_pledge(
         )
 
     need.amount_pledged = need.amount_pledged + req.amount
+    note_val = req.note
+    if not note_val and req.months:
+        note_val = f"{req.months} months"
     pledge = ItemPledge(
         case_id=case.id,
         need_id=need.id,
         supporter_id=user.id,
         amount=req.amount,
-        note=req.note,
+        note=note_val,
         status="pledged",
     )
     db.add(pledge)

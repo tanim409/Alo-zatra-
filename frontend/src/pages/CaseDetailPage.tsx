@@ -50,6 +50,15 @@ export function CaseDetailPage() {
 
   // Forms state
   const [pledgeAmounts, setPledgeAmounts] = useState<Record<string, string>>({});
+  const [pledgeMonths, setPledgeMonths] = useState<Record<string, string>>({});
+  const [pledgeErrors, setPledgeErrors] = useState<Record<string, string>>({});
+  const [confirmPledge, setConfirmPledge] = useState<{
+    needId: string;
+    label: string;
+    amount: number;
+    months?: number;
+    frequency: string;
+  } | null>(null);
   const [myRespReq, setMyRespReq] = useState<ResponsibilityRequest | null>(null);
   const [questions, setQuestions] = useState<CaseQuestion[]>([]);
   const [showAskModal, setShowAskModal] = useState(false);
@@ -518,42 +527,111 @@ export function CaseDetailPage() {
                         <p className="font-semibold">৳{remaining.toLocaleString()}</p>
                       </div>
 
-                      {user && remaining > 0 && item.status !== 'submitted' && (
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="number"
-                            min={1}
-                            max={remaining}
-                            placeholder={`৳${remaining}`}
-                            value={pledgeAmounts[n.id] ?? ''}
-                            onChange={(e) =>
-                              setPledgeAmounts((prev) => ({ ...prev, [n.id]: e.target.value }))
-                            }
-                            className="touch-target w-24 px-2.5 py-1.5 rounded-[10px] border border-border bg-bg text-xs"
-                          />
-                          <button
-                            type="button"
-                            disabled={busyKey !== null}
-                            onClick={() =>
-                              void runAction(
-                                `pledge-${n.id}`,
-                                async () => {
-                                  const amt = Number(pledgeAmounts[n.id] || remaining);
-                                  await apiFetch(`/cases/${item.case_code}/pledges`, {
-                                    method: 'POST',
-                                    body: JSON.stringify({ need_id: n.id, amount: amt }),
-                                  });
-                                },
-                                'Support pledge recorded.'
-                              )
-                            }
-                            className="touch-target inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
+                      {user && (user.role === 'supporter' || user.role === 'admin') && remaining > 0 && item.status !== 'submitted' && (
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor={`pledge-amt-${n.id}`}
+                            className="block text-xs font-semibold text-text"
                           >
-                            {busyKey === `pledge-${n.id}` && (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            আপনি কত টাকা দিতে চান?
+                          </label>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              id={`pledge-amt-${n.id}`}
+                              type="number"
+                              min={1}
+                              max={remaining}
+                              step={1}
+                              value={pledgeAmounts[n.id] ?? ''}
+                              onChange={(e) => {
+                                setPledgeAmounts((prev) => ({ ...prev, [n.id]: e.target.value }));
+                                setPledgeErrors((prev) => {
+                                  const next = { ...prev };
+                                  delete next[n.id];
+                                  return next;
+                                });
+                              }}
+                              className="touch-target w-28 px-2.5 py-1.5 rounded-[10px] border border-border bg-bg text-xs"
+                            />
+                            {n.frequency === 'monthly' && (
+                              <input
+                                type="number"
+                                min={1}
+                                max={24}
+                                step={1}
+                                placeholder={lang === 'bn' ? 'মাস' : 'Months'}
+                                aria-label={lang === 'bn' ? 'কত মাস' : 'Number of months'}
+                                value={pledgeMonths[n.id] ?? ''}
+                                onChange={(e) =>
+                                  setPledgeMonths((prev) => ({ ...prev, [n.id]: e.target.value }))
+                                }
+                                className="touch-target w-20 px-2.5 py-1.5 rounded-[10px] border border-border bg-bg text-xs"
+                              />
                             )}
-                            <span>{busyKey === `pledge-${n.id}` ? 'Saving...' : 'Support this'}</span>
-                          </button>
+                            <button
+                              type="button"
+                              disabled={busyKey !== null}
+                              onClick={() => {
+                                const raw = (pledgeAmounts[n.id] ?? '').trim();
+                                const amt = Number(raw);
+                                if (!raw || !Number.isInteger(amt) || amt < 1) {
+                                  setPledgeErrors((prev) => ({
+                                    ...prev,
+                                    [n.id]: `১ থেকে ৳${remaining.toLocaleString()} এর মধ্যে পূর্ণ সংখ্যা লিখুন।`,
+                                  }));
+                                  return;
+                                }
+                                if (amt > remaining) {
+                                  setPledgeErrors((prev) => ({
+                                    ...prev,
+                                    [n.id]: `সর্বোচ্চ বাকি পরিমাণ ৳${remaining.toLocaleString()} টাকার বেশি দেওয়া যাবে না।`,
+                                  }));
+                                  return;
+                                }
+                                let monthsNum: number | undefined;
+                                if (n.frequency === 'monthly') {
+                                  const rawMo = (pledgeMonths[n.id] ?? '').trim();
+                                  monthsNum = Number(rawMo || '1');
+                                  if (!Number.isInteger(monthsNum) || monthsNum < 1 || monthsNum > 24) {
+                                    setPledgeErrors((prev) => ({
+                                      ...prev,
+                                      [n.id]: 'মাসের সংখ্যা ১ থেকে ২৪ এর মধ্যে পূর্ণ সংখ্যা দিন।',
+                                    }));
+                                    return;
+                                  }
+                                }
+                                setConfirmPledge({
+                                  needId: n.id,
+                                  label: needLabel(n.need_type),
+                                  amount: amt,
+                                  months: monthsNum,
+                                  frequency: n.frequency ?? 'one_time',
+                                });
+                              }}
+                              className="touch-target inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
+                            >
+                              {busyKey === `pledge-${n.id}` && (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              )}
+                              <span>
+                                {busyKey === `pledge-${n.id}`
+                                  ? lang === 'bn'
+                                    ? 'সংরক্ষণ হচ্ছে...'
+                                    : 'Saving...'
+                                  : lang === 'bn'
+                                  ? 'সহায়তা করুন'
+                                  : 'Support this'}
+                              </span>
+                            </button>
+                          </div>
+                          <p className="text-[11px] text-muted">
+                            প্রতিশ্রুতি (ডেমো, টাকা লেনদেন হয় না)
+                          </p>
+                          {pledgeErrors[n.id] && (
+                            <p role="alert" className="text-xs text-[#8F2424] font-medium">
+                              {pledgeErrors[n.id]}
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1879,6 +1957,66 @@ export function CaseDetailPage() {
               {myRespReq ? `Request ${myRespReq.status}` : 'Responsibility assigned'}
             </span>
           )}
+        </div>
+      )}
+
+      {/* Confirm Pledge Modal */}
+      {confirmPledge && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm pledge"
+          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl space-y-4">
+            <h3 className="text-lg font-bold text-primary">
+              {lang === 'bn' ? 'প্রতিশ্রুতি নিশ্চিত করুন' : 'Confirm your pledge'}
+            </h3>
+            <p className="text-sm text-text">
+              <strong>{confirmPledge.label}:</strong>{' '}
+              ৳{confirmPledge.amount.toLocaleString()}
+              {confirmPledge.frequency === 'monthly' && confirmPledge.months
+                ? ` / মাস × ${confirmPledge.months} মাস`
+                : ''}
+            </p>
+            <p className="text-xs text-muted">প্রতিশ্রুতি (ডেমো, টাকা লেনদেন হয় না)</p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmPledge(null)}
+                className="touch-target px-4 py-2 rounded-[10px] border border-border bg-bg text-sm font-medium hover:bg-soft"
+              >
+                {lang === 'bn' ? 'বাতিল' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={busyKey !== null}
+                onClick={() => {
+                  const target = confirmPledge;
+                  setConfirmPledge(null);
+                  void runAction(
+                    `pledge-${target.needId}`,
+                    async () => {
+                      await apiFetch(`/cases/${item.case_code}/pledges`, {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          need_id: target.needId,
+                          amount: target.amount,
+                          months: target.months,
+                        }),
+                      });
+                      setPledgeAmounts((prev) => ({ ...prev, [target.needId]: '' }));
+                      setPledgeMonths((prev) => ({ ...prev, [target.needId]: '' }));
+                    },
+                    'প্রতিশ্রুতি সংরক্ষণ করা হয়েছে।'
+                  );
+                }}
+                className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60"
+              >
+                {lang === 'bn' ? 'নিশ্চিত করুন' : 'Confirm'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
