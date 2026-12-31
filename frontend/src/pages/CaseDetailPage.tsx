@@ -124,10 +124,10 @@ export function CaseDetailPage() {
         </div>
       </div>
 
-      {/* Status Stepper */}
+      {/* Status Stepper (Read-only progress indicator) */}
       <section
         aria-label="Case progress"
-        className="p-4 rounded-2xl border border-border bg-bg overflow-x-auto"
+        className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] overflow-x-auto space-y-2"
       >
         <ol className="flex items-center justify-between gap-2 min-w-[520px] text-xs font-medium">
           {(
@@ -143,22 +143,36 @@ export function CaseDetailPage() {
             const order = arr.map((x) => x.key);
             const currentIdx = order.indexOf(item.status as (typeof order)[number]);
             const isDone = currentIdx >= idx;
+            const isCurrent = item.status === st.key;
             return (
-              <li
-                key={st.key}
-                className={`flex-1 text-center py-2 px-2 rounded-2xl border ${
-                  item.status === st.key
-                    ? 'bg-primary text-white border-primary'
-                    : isDone
-                    ? 'bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] text-primary border-primary/40'
-                    : 'bg-bg text-muted border-border'
-                }`}
-              >
-                {st.label}
+              <li key={st.key} className="flex-1 flex flex-col items-center gap-1.5 text-center">
+                <div
+                  className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border ${
+                    isCurrent
+                      ? 'bg-primary text-white border-primary'
+                      : isDone
+                      ? 'bg-soft text-primary border-primary/40'
+                      : 'bg-bg text-muted border-border'
+                  }`}
+                >
+                  {idx + 1}
+                </div>
+                <span className={isCurrent ? 'text-primary font-semibold' : isDone ? 'text-text' : 'text-muted'}>
+                  {st.label}
+                </span>
               </li>
             );
           })}
         </ol>
+        {user?.role !== 'school' &&
+          user?.role !== 'admin' &&
+          ['accepted', 'admitted', 'fees_paid'].includes(item.status) && (
+            <p className="text-xs text-muted text-center pt-1">
+              {lang === 'bn'
+                ? 'এই ধাপগুলো শুধু সংযুক্ত স্কুল বা অ্যাডমিন আপডেট করতে পারেন।'
+                : 'Progress indicator only — only the linked school or an admin can confirm admission, fees, and completion.'}
+            </p>
+          )}
       </section>
 
       {actionMsg && (
