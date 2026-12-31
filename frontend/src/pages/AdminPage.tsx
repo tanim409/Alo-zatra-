@@ -7,6 +7,8 @@ import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
 import type {
+  AttendanceRecord,
+  CaseConfirmation,
   CaseItem,
   CaseQuestion,
   CaseTransfer,
@@ -39,9 +41,12 @@ export function AdminConsole() {
   const [reports, setReports] = useState<ChildReport[]>([]);
   const [questions, setQuestions] = useState<CaseQuestion[]>([]);
   const [transfers, setTransfers] = useState<CaseTransfer[]>([]);
+  const [confirmations, setConfirmations] = useState<CaseConfirmation[]>([]);
+  const [pendingAttendance, setPendingAttendance] = useState<AttendanceRecord[]>([]);
 
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [respReasons, setRespReasons] = useState<Record<string, string>>({});
+  const [proofNotes, setProofNotes] = useState<Record<string, string>>({});
   const [verifyNote, setVerifyNote] = useState('Verified after document & community check');
   const [storyPiiChecked, setStoryPiiChecked] = useState(true);
   const [convertingReport, setConvertingReport] = useState<ChildReport | null>(null);
@@ -58,7 +63,7 @@ export function AdminConsole() {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const [q, unc, rr, us, logs, reps, qs, trs] = await Promise.all([
+      const [q, unc, rr, us, logs, reps, qs, trs, confs, atts] = await Promise.all([
         apiFetch<CaseItem[]>('/cases/queue'),
         apiFetch<CaseItem[]>('/admin/unclaimed-cases'),
         apiFetch<ResponsibilityRequest[]>('/admin/responsibility-requests?status=pending'),
@@ -67,6 +72,8 @@ export function AdminConsole() {
         apiFetch<ChildReport[]>('/reports'),
         apiFetch<CaseQuestion[]>('/admin/questions'),
         apiFetch<CaseTransfer[]>('/admin/transfers'),
+        apiFetch<CaseConfirmation[]>('/admin/confirmations'),
+        apiFetch<AttendanceRecord[]>('/admin/attendance'),
       ]);
       setQueue(q);
       setUnclaimed(unc);
@@ -76,6 +83,8 @@ export function AdminConsole() {
       setReports(reps);
       setQuestions(qs);
       setTransfers(trs);
+      setConfirmations(confs);
+      setPendingAttendance(atts);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin console');
     } finally {
@@ -115,7 +124,11 @@ export function AdminConsole() {
 
   const tabs: { key: AdminTab; label: string; count: number }[] = [
     { key: 'requests', label: 'Requests', count: respRequests.length },
-    { key: 'verification', label: 'Verification', count: queue.length },
+    {
+      key: 'verification',
+      label: 'Verification',
+      count: queue.length + confirmations.length + pendingAttendance.length,
+    },
     { key: 'questions', label: 'Questions', count: unrepliedQuestionsCount },
     { key: 'reports', label: 'Reports', count: openReportsCount },
     { key: 'transfers', label: 'Transfers', count: pendingTransfersCount },
@@ -375,6 +388,187 @@ export function AdminConsole() {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+          </section>
+
+          <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+            <h2 className="text-xl font-bold">
+              Pending Admission & Fee Proofs — {confirmations.length}
+            </h2>
+            {confirmations.length === 0 ? (
+              <EmptyState message="No admission or fee proofs waiting for review." />
+            ) : (
+              <div className="space-y-3">
+                {confirmations.map((conf) => (
+                  <div
+                    key={conf.id}
+                    className="p-4 rounded-xl border border-border bg-bg space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <div>
+                        <Link
+                          to={`/cases/${conf.case_code || ''}`}
+                          className="font-mono font-bold text-primary underline"
+                        >
+                          {conf.case_code || conf.case_id}
+                        </Link>{' '}
+                        • <span className="capitalize font-medium">{conf.confirmation_type}</span> •{' '}
+                        {conf.school_name}
+                      </div>
+                      {conf.proof_url && (
+                        <a
+                          href={conf.proof_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs font-medium text-primary underline"
+                        >
+                          View proof file
+                        </a>
+                      )}
+                    </div>
+                    {conf.note && <p className="text-xs text-muted">Note: {conf.note}</p>}
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        placeholder="Decision note (optional)"
+                        value={proofNotes[conf.id] ?? ''}
+                        onChange={(e) =>
+                          setProofNotes((prev) => ({ ...prev, [conf.id]: e.target.value }))
+                        }
+                        className="touch-target flex-1 px-3 py-1.5 rounded-[10px] border border-border bg-card text-xs"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void runAdminAction(async () => {
+                              await apiFetch(`/admin/confirmations/${conf.id}/review`, {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                  decision: 'approve',
+                                  note: proofNotes[conf.id] || undefined,
+                                }),
+                              });
+                            }, `Proof approved for ${conf.case_code || 'case'}.`)
+                          }
+                          className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void runAdminAction(async () => {
+                              await apiFetch(`/admin/confirmations/${conf.id}/review`, {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                  decision: 'reject',
+                                  note: proofNotes[conf.id] || 'Rejected by admin',
+                                }),
+                              });
+                            }, `Proof rejected for ${conf.case_code || 'case'}.`)
+                          }
+                          className="touch-target px-4 py-2 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+            <h2 className="text-xl font-bold">
+              Pending Attendance Submissions — {pendingAttendance.length}
+            </h2>
+            {pendingAttendance.length === 0 ? (
+              <EmptyState message="No attendance submissions waiting for review." />
+            ) : (
+              <div className="space-y-3">
+                {pendingAttendance.map((att) => {
+                  const pct =
+                    att.days_open > 0 ? Math.round((att.days_present / att.days_open) * 100) : 0;
+                  return (
+                    <div
+                      key={att.id}
+                      className="p-4 rounded-xl border border-border bg-bg space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <div>
+                          <Link
+                            to={`/cases/${att.case_code || ''}`}
+                            className="font-mono font-bold text-primary underline"
+                          >
+                            {att.case_code || att.case_id}
+                          </Link>{' '}
+                          • <span className="font-medium">{att.month}</span> • {att.days_present}/
+                          {att.days_open} days ({pct}%)
+                        </div>
+                        {att.proof_url && (
+                          <a
+                            href={att.proof_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs font-medium text-primary underline"
+                          >
+                            View proof file
+                          </a>
+                        )}
+                      </div>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          placeholder="Decision note (optional)"
+                          value={proofNotes[att.id] ?? ''}
+                          onChange={(e) =>
+                            setProofNotes((prev) => ({ ...prev, [att.id]: e.target.value }))
+                          }
+                          className="touch-target flex-1 px-3 py-1.5 rounded-[10px] border border-border bg-card text-xs"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void runAdminAction(async () => {
+                                await apiFetch(`/admin/attendance/${att.id}/review`, {
+                                  method: 'POST',
+                                  body: JSON.stringify({
+                                    decision: 'approve',
+                                    note: proofNotes[att.id] || undefined,
+                                  }),
+                                });
+                              }, `Attendance approved for ${att.case_code || 'case'}.`)
+                            }
+                            className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void runAdminAction(async () => {
+                                await apiFetch(`/admin/attendance/${att.id}/review`, {
+                                  method: 'POST',
+                                  body: JSON.stringify({
+                                    decision: 'reject',
+                                    note: proofNotes[att.id] || 'Rejected by admin',
+                                  }),
+                                });
+                              }, `Attendance rejected for ${att.case_code || 'case'}.`)
+                            }
+                            className="touch-target px-4 py-2 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>

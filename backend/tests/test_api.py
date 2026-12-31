@@ -19,6 +19,10 @@ def test_demo_login_and_role_access(client: TestClient):
     assert resp.status_code == 200
     assert resp.json()["user"]["role"] == "supporter"
 
+    # School role is removed
+    r_school = client.post("/auth/demo-login", json={"role": "school"})
+    assert r_school.status_code == 422
+
     # Non-admin cannot access admin endpoints
     supporter_headers = {"Authorization": f"Bearer {resp.json()['access_token']}"}
     r_admin = client.get("/admin/users", headers=supporter_headers)
@@ -26,11 +30,11 @@ def test_demo_login_and_role_access(client: TestClient):
 
 
 def test_self_verification_blocked_and_duplicate_block(client: TestClient):
-    school_headers = _login(client, "school@test.org")
+    supporter_headers = _login(client, "supporter@test.org")
     family_headers = _login(client, "family@test.org")
     admin_headers = _login(client, "admin@test.org")
 
-    # School submits a case
+    # Supporter submits a case
     payload = {
         "child_name": "Arif Mia",
         "age": 9,
@@ -46,7 +50,7 @@ def test_self_verification_blocked_and_duplicate_block(client: TestClient):
         "birth_reg_number": "20172612345678901",
         "needs": [{"need_type": "books", "amount_required": 1000}],
     }
-    r1 = client.post("/cases", json=payload, headers=school_headers)
+    r1 = client.post("/cases", json=payload, headers=supporter_headers)
     assert r1.status_code == 201, r1.text
     case_code = r1.json()["case_code"]
 
@@ -54,7 +58,7 @@ def test_self_verification_blocked_and_duplicate_block(client: TestClient):
     r_self = client.post(
         f"/cases/{case_code}/verify",
         json={"decision": "verify", "note": "Self verify attempt"},
-        headers=school_headers,
+        headers=supporter_headers,
     )
     assert r_self.status_code == 403
 
@@ -93,11 +97,10 @@ def test_self_verification_blocked_and_duplicate_block(client: TestClient):
     assert r_ver.json()["status"] == "verified"
 
 
-def test_privacy_tiers_and_audit_log(client: TestClient, db_session: Session):
+def test_privacy_tiers_and_audit_log(client: TestClient):
     family_headers = _login(client, "family@test.org")
     pending_headers = _login(client, "pending_supporter@test.org")
     supporter_headers = _login(client, "supporter@test.org")
-    school_headers = _login(client, "school@test.org")
     admin_headers = _login(client, "admin@test.org")
 
     r = client.post(
@@ -139,7 +142,7 @@ def test_privacy_tiers_and_audit_log(client: TestClient, db_session: Session):
     client.post(
         f"/cases/{case_code}/verify",
         json={"decision": "verify", "note": "Verified"},
-        headers=school_headers,
+        headers=admin_headers,
     )
 
     # 1. Public / unverified supporter: NO child_name, NO upazila, NO guardian_phone
@@ -226,10 +229,9 @@ def test_privacy_tiers_and_audit_log(client: TestClient, db_session: Session):
     assert q_rep.status_code == 200
     assert q_rep.json()["admin_reply"] == "Books and uniform are needed first."
 
-    school_user = db_session.scalar(select(User).where(User.email == "school@test.org"))
     rev = client.post(
         f"/admin/responsibility-requests/{req_id}/review",
-        json={"decision": "approve", "linked_school_id": str(school_user.id)},
+        json={"decision": "approve"},
         headers=admin_headers,
     )
     assert rev.status_code == 200
@@ -242,21 +244,14 @@ def test_privacy_tiers_and_audit_log(client: TestClient, db_session: Session):
     assert r_app["school_name"] == "Secret School Name"
     assert r_app["workplace_name"] == "Secret Workplace Name"
 
-    # 4. Linked school sees name, class, birth_reg_last4, NOT guardian_phone
-    r_sch = client.get(f"/cases/{case_code}", headers=school_headers).json()
-    assert r_sch["visibility_level"] == "linked_school"
-    assert r_sch["child_name"] == "Secret Child Name"
-    assert r_sch["birth_reg_last4"] == "4321"
-    assert "guardian_phone" not in r_sch
-
     # Audit log recorded
     logs = client.get(f"/admin/audit-logs?case_code={case_code}", headers=admin_headers).json()
-    assert len(logs) >= 2
+    assert len(logs) >= 1
 
 
 def test_status_transitions_over_pledge_and_attendance_alert(client: TestClient):
     supporter_headers = _login(client, "supporter@test.org")
-    school_headers = _login(client, "school@test.org")
+    supporter2_headers = _login(client, "supporter2@test.org")
     admin_headers = _login(client, "admin@test.org")
 
     # Find the accepted case from previous test
@@ -266,22 +261,36 @@ def test_status_transitions_over_pledge_and_attendance_alert(client: TestClient)
     case_code = case["case_code"]
     need_id = case["needs"][0]["id"]
 
-    # Invalid transition: accepted -> completed directly should fail (400)
-    r_bad = client.post(
-        f"/cases/{case_code}/school-confirm",
-        json={"action": "complete"},
-        headers=school_headers,
+    # Non-responsible supporter cannot submit admission proof (403)
+    r_unauth = client.post(
+        f"/cases/{case_code}/confirmations",
+        data={"confirmation_type": "admission", "school_name": "Test Primary School"},
+        files={"file": ("admission.pdf", b"pdf-bytes", "application/pdf")},
+        headers=supporter2_headers,
     )
-    assert r_bad.status_code == 400
+    assert r_unauth.status_code == 403
 
-    # Valid transition: accepted -> admitted
+    # Approved responsible supporter submits admission proof -> pending, case stays accepted until admin approves
+    r_conf = client.post(
+        f"/cases/{case_code}/confirmations",
+        data={"confirmation_type": "admission", "school_name": "Test Primary School"},
+        files={"file": ("admission.pdf", b"pdf-bytes", "application/pdf")},
+        headers=supporter_headers,
+    )
+    assert r_conf.status_code == 201, r_conf.text
+    conf_id = r_conf.json()["id"]
+    assert r_conf.json()["status"] == "pending"
+    assert client.get(f"/cases/{case_code}", headers=supporter_headers).json()["status"] == "accepted"
+
+    # Admin approves admission proof -> case transitions to admitted
     r_adm = client.post(
-        f"/cases/{case_code}/school-confirm",
-        json={"action": "confirm_admission", "school_name": "Test Primary School"},
-        headers=school_headers,
+        f"/admin/confirmations/{conf_id}/review",
+        json={"decision": "approve"},
+        headers=admin_headers,
     )
     assert r_adm.status_code == 200
-    assert r_adm.json()["status"] == "admitted"
+    assert r_adm.json()["status"] == "approved"
+    assert client.get(f"/cases/{case_code}", headers=supporter_headers).json()["status"] == "admitted"
 
     # Over-pledge blocked (need is 500, pledge 600 -> 409)
     r_over = client.post(
@@ -319,19 +328,33 @@ def test_status_transitions_over_pledge_and_attendance_alert(client: TestClient)
     # Attendance: days_present > days_open -> 422
     r_bad_att = client.post(
         f"/cases/{case_code}/attendance",
-        json={"month": "2026-03", "days_open": 20, "days_present": 22},
-        headers=school_headers,
+        data={"month": "2026-03", "days_open": "20", "days_present": "22"},
+        files={"file": ("att.jpg", b"img-bytes", "image/jpeg")},
+        headers=supporter_headers,
     )
     assert r_bad_att.status_code == 422
 
-    # Attendance < 75% triggers alert & keeps food pledge active
+    # Attendance < 75% submitted by approved supporter -> pending, no alert until admin approves
     r_att = client.post(
         f"/cases/{case_code}/attendance",
-        json={"month": "2026-03", "days_open": 20, "days_present": 10},
-        headers=school_headers,
+        data={"month": "2026-03", "days_open": "20", "days_present": "10"},
+        files={"file": ("att.jpg", b"img-bytes", "image/jpeg")},
+        headers=supporter_headers,
     )
-    assert r_att.status_code == 201
-    assert r_att.json()["alert_triggered"] is True
+    assert r_att.status_code == 201, r_att.text
+    att_id = r_att.json()["id"]
+    assert r_att.json()["status"] == "pending"
+    assert r_att.json()["alert_triggered"] is False
+
+    # Admin approves attendance -> triggers 75% alert & keeps food pledge active
+    r_att_rev = client.post(
+        f"/admin/attendance/{att_id}/review",
+        json={"decision": "approve"},
+        headers=admin_headers,
+    )
+    assert r_att_rev.status_code == 200
+    assert r_att_rev.json()["status"] == "approved"
+    assert r_att_rev.json()["alert_triggered"] is True
 
     # Food pledge remains active (never auto-stopped)
     food_list = client.get(f"/cases/{case_code}/food-pledges").json()
@@ -364,9 +387,7 @@ def test_unclaimed_case_alert_and_transfer(client: TestClient, db_session: Sessi
     notifs_after = len(client.get("/notifications", headers=admin_headers).json())
     assert notifs_before == notifs_after
 
-    # Transfer ends old school access
-    school1_headers = _login(client, "school@test.org")
-    school2 = db_session.scalar(select(User).where(User.email == "school2@test.org"))
+    # Transfer updates case district
     admitted = db_session.scalar(select(ChildCase).where(ChildCase.status == "admitted"))
     assert admitted is not None
 
@@ -374,7 +395,6 @@ def test_unclaimed_case_alert_and_transfer(client: TestClient, db_session: Sessi
         f"/cases/{admitted.case_code}/transfers",
         json={
             "to_district": "chattogram",
-            "to_school_id": str(school2.id),
             "reason": "Family relocated to Chattogram",
         },
         headers=family_headers,
@@ -388,18 +408,17 @@ def test_unclaimed_case_alert_and_transfer(client: TestClient, db_session: Sessi
         headers=admin_headers,
     )
     assert rev.status_code == 200
+    assert rev.json()["status"] == "approved"
 
-    # Old school no longer has linked_school identity access
-    r_old_school = client.get(f"/cases/{admitted.case_code}", headers=school1_headers).json()
-    assert r_old_school["visibility_level"] == "verified_supporter"
-    assert "child_name" not in r_old_school
+    supporter_headers = _login(client, "supporter@test.org")
+    updated = client.get(f"/cases/{admitted.case_code}", headers=supporter_headers).json()
+    assert updated["district"] == "chattogram"
 
 
 def test_supporter_request_admin_sees_approves_supporter_sees_private_details(
     client: TestClient,
 ):
     family_headers = _login(client, "family@test.org")
-    school_headers = _login(client, "school@test.org")
     supporter_headers = _login(client, "supporter@test.org")
     admin_headers = _login(client, "admin@test.org")
 
@@ -427,11 +446,11 @@ def test_supporter_request_admin_sees_approves_supporter_sees_private_details(
     assert created.status_code == 201
     case_code = created.json()["case_code"]
 
-    # School verifies case
+    # Admin verifies case
     ver = client.post(
         f"/cases/{case_code}/verify",
         json={"decision": "verify", "note": "Verified", "story_pii_checked": True},
-        headers=school_headers,
+        headers=admin_headers,
     )
     assert ver.status_code == 200
 

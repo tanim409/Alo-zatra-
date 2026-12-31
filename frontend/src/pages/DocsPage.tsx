@@ -32,9 +32,8 @@ export function DocsPage() {
         </p>
         <ul className="list-disc list-inside space-y-1 text-muted">
           <li>Family / Helper: submits and follows own cases.</li>
-          <li>Supporter: views verified cases, pledges items or food support, requests full responsibility.</li>
-          <li>School: verifies cases, confirms admission and fee receipts, enters monthly attendance.</li>
-          <li>Admin: verifies accounts and cases, approves responsibility and transfers, monitors unclaimed 7-day alerts and audit logs.</li>
+          <li>Supporter: views verified cases, pledges items or food support, requests full responsibility, and once approved submits school admission proof, fee receipt, and monthly attendance with proof files.</li>
+          <li>Admin: verifies accounts and cases, approves responsibility, admission/fee proofs, attendance, and transfers, and monitors unclaimed 7-day alerts and audit logs.</li>
         </ul>
       </section>
 

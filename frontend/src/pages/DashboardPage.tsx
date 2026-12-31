@@ -177,7 +177,7 @@ export function DashboardPage() {
 
       if (
         user.role === 'admin' ||
-        ((user.role === 'school' || user.role === 'supporter') && user.status === 'verified')
+        (user.role === 'supporter' && user.status === 'verified')
       ) {
         const q = await apiFetch<CaseItem[]>('/cases/queue').catch(() => []);
         setQueue(q);
@@ -237,26 +237,26 @@ export function DashboardPage() {
             ? 'সহায়তাকারীর অপেক্ষায় আছে'
             : 'Verified and waiting for a supporter';
         case 'accepted':
-          return user.role === 'school' || user.role === 'admin'
+          return user.role === 'supporter'
             ? lang === 'bn'
-              ? 'ভর্তি নিশ্চিত করুন'
-              : 'Confirm student admission'
+              ? 'ভর্তির প্রমাণ জমা দিন'
+              : 'Submit school name & admission proof'
             : lang === 'bn'
             ? 'স্কুল ভর্তির প্রক্রিয়া চলছে'
-            : 'Awaiting school admission confirmation';
+            : 'Awaiting admission proof & admin approval';
         case 'admitted':
-          return user.role === 'school' || user.role === 'admin'
+          return user.role === 'supporter'
             ? lang === 'bn'
-              ? 'ফি প্রাপ্তি ও উপস্থিতি আপডেট করুন'
-              : 'Confirm fee receipt or enter monthly attendance'
+              ? 'ফি রসিদ ও মাসিক উপস্থিতি জমা দিন'
+              : 'Submit fee receipt or monthly attendance proof'
             : lang === 'bn'
             ? 'ভর্তি সম্পন্ন — মাসিক উপস্থিতি চলমান'
             : 'Admitted — monthly attendance tracking active';
         case 'fees_paid':
-          return user.role === 'school' || user.role === 'admin'
+          return user.role === 'supporter'
             ? lang === 'bn'
-              ? 'উপস্থিতি আপডেট করুন বা সম্পন্ন করুন'
-              : 'Enter attendance or mark case completed'
+              ? 'মাসিক উপস্থিতি জমা দিন'
+              : 'Submit monthly attendance with proof'
             : lang === 'bn'
             ? 'ফি পরিশোধিত — উপস্থিতি চলমান'
             : 'Fees paid — attendance tracking active';
@@ -328,7 +328,6 @@ export function DashboardPage() {
   const roleLabels = {
     family: lang === 'bn' ? 'পরিবার / সাহায্যকারী' : 'Family / Helper',
     supporter: lang === 'bn' ? 'সহায়তাকারী' : 'Supporter',
-    school: lang === 'bn' ? 'স্কুল' : 'School',
     admin: 'Admin',
   };
 
@@ -872,13 +871,9 @@ export function DashboardPage() {
                   ? lang === 'bn'
                     ? 'আমার জমাকৃত আবেদন'
                     : 'My Applications'
-                  : user.role === 'supporter'
-                  ? lang === 'bn'
-                    ? 'আমার দায়িত্বপ্রাপ্ত কেস'
-                    : 'My Responsible Cases'
                   : lang === 'bn'
-                  ? 'সংযুক্ত শিক্ষার্থী (ভর্তি ও উপস্থিতি)'
-                  : 'Linked Students (Admission & Attendance)'}
+                  ? 'আমার দায়িত্বপ্রাপ্ত কেস'
+                  : 'My Responsible Cases'}
               </h2>
               {loading ? (
                 <DashboardSkeleton />
@@ -909,7 +904,7 @@ export function DashboardPage() {
               )}
             </div>
 
-            {(user.role === 'supporter' || user.role === 'school') && (
+            {user.role === 'supporter' && (
               <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
                 <h2 className="text-lg font-bold">
                   {lang === 'bn' ? 'যাচাইয়ের অপেক্ষায় থাকা কেস' : 'Verification Queue'}

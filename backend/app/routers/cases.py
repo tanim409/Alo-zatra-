@@ -1,10 +1,11 @@
 import uuid
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import get_current_user, get_optional_user, require_roles
 from app.models.user import User
+from app.schemas.features import CaseConfirmationOut, ConfirmationReviewRequest
 from app.schemas.case import (
     CaseCreateRequest,
     CaseQuestionCreate,
@@ -220,6 +221,48 @@ def school_confirm(
 ):
     case = case_service.school_confirm(db, user, case_code, req)
     return privacy_service.serialize_case_for_viewer(db, case, user, log_identity_view=False)
+
+
+@router.post("/cases/{case_code}/confirmations", response_model=CaseConfirmationOut, status_code=201)
+def submit_confirmation(
+    case_code: str,
+    confirmation_type: str = Form(...),
+    school_name: str | None = Form(default=None),
+    note: str | None = Form(default=None),
+    file: UploadFile | None = File(default=None),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return case_service.submit_case_confirmation(
+        db, user, case_code, confirmation_type, school_name, note, file
+    )
+
+
+@router.get("/cases/{case_code}/confirmations", response_model=list[CaseConfirmationOut])
+def list_confirmations(
+    case_code: str,
+    _user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return case_service.list_case_confirmations(db, case_code)
+
+
+@router.get("/admin/confirmations", response_model=list[CaseConfirmationOut])
+def list_pending_confirmations_admin(
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return case_service.list_pending_confirmations_admin(db)
+
+
+@router.post("/admin/confirmations/{confirmation_id}/review", response_model=CaseConfirmationOut)
+def review_confirmation(
+    confirmation_id: uuid.UUID,
+    req: ConfirmationReviewRequest,
+    admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return case_service.review_case_confirmation(db, admin, confirmation_id, req)
 
 
 @router.get("/admin/audit-logs", response_model=list[IdentityAuditLogOut])

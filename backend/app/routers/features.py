@@ -1,6 +1,6 @@
 import time
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy import case as sa_case, func, select
 from sqlalchemy.orm import Session
 
@@ -13,8 +13,8 @@ from app.models.user import User
 from app.schemas.case import ActionTaskOut
 from app.schemas.features import (
     ActionTaskUpdateRequest,
-    AttendanceCreateRequest,
     AttendanceOut,
+    AttendanceReviewRequest,
     BarrierOut,
     ChildReportAssignRequest,
     ChildReportConvertRequest,
@@ -184,20 +184,43 @@ def review_transfer(
 @router.post("/cases/{case_code}/attendance", response_model=AttendanceOut, status_code=201)
 def record_attendance(
     case_code: str,
-    req: AttendanceCreateRequest,
+    month: str = Form(...),
+    days_open: int = Form(...),
+    days_present: int = Form(...),
+    file: UploadFile | None = File(default=None),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return attendance_service.record_attendance(db, user, case_code, req)
+    return attendance_service.record_attendance(
+        db, user, case_code, month, days_open, days_present, file
+    )
 
 
 @router.get("/cases/{case_code}/attendance", response_model=list[AttendanceOut])
 def list_attendance(
     case_code: str,
-    _viewer: User | None = Depends(get_optional_user),
+    viewer: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
-    return attendance_service.list_attendance(db, case_code)
+    return attendance_service.list_attendance(db, case_code, viewer=viewer)
+
+
+@router.get("/admin/attendance", response_model=list[AttendanceOut])
+def list_pending_attendance_admin(
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return attendance_service.list_pending_attendance_admin(db)
+
+
+@router.post("/admin/attendance/{attendance_id}/review", response_model=AttendanceOut)
+def review_attendance(
+    attendance_id: uuid.UUID,
+    req: AttendanceReviewRequest,
+    admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return attendance_service.review_attendance(db, admin, attendance_id, req)
 
 
 @router.post("/reports", response_model=ChildReportOut, status_code=201)

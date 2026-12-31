@@ -1,6 +1,7 @@
 from app.models.case import (
     ActionTask,
     AttendanceRecord,
+    CaseConfirmation,
     CaseNeed,
     CaseQuestion,
     CaseStatusEvent,
@@ -20,6 +21,7 @@ __all__ = [
     "ActionTask",
     "AttendanceRecord",
     "Barrier",
+    "CaseConfirmation",
     "CaseNeed",
     "CaseQuestion",
     "CaseStatusEvent",

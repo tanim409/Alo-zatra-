@@ -11,7 +11,7 @@ interface AuthContextValue {
     email: string;
     password: string;
     full_name: string;
-    role: 'family' | 'supporter' | 'school';
+    role: 'family' | 'supporter';
     organization_name?: string;
     phone?: string;
     district?: string;
@@ -72,7 +72,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     email: string;
     password: string;
     full_name: string;
-    role: 'family' | 'supporter' | 'school';
+    role: 'family' | 'supporter';
     organization_name?: string;
     phone?: string;
     district?: string;

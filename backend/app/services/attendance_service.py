@@ -2,11 +2,12 @@ from datetime import datetime, timezone
 from decimal import Decimal
 import uuid
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.storage import StorageService
 from app.models.case import (
     ActionTask,
     AttendanceRecord,
@@ -17,91 +18,98 @@ from app.models.case import (
 from app.models.notification import Notification
 from app.models.user import User
 from app.schemas.features import (
-    AttendanceCreateRequest,
+    AttendanceReviewRequest,
     TransferCreateRequest,
     TransferReviewRequest,
 )
 from app.services.case_service import get_case_by_code
 
 
-def record_attendance(
-    db: Session, user: User, case_code: str, req: AttendanceCreateRequest
-) -> AttendanceRecord:
-    case = get_case_by_code(db, case_code)
-    if user.role == "school":
-        if user.status != "verified":
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="School not verified")
-        if case.linked_school_id != user.id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only the school linked to this case can enter attendance",
-            )
-    elif user.role != "admin":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+def _enrich_attendance(db: Session, rec: AttendanceRecord) -> dict:
+    case = db.get(ChildCase, rec.case_id)
+    proof_url = None
+    if rec.proof_path:
+        try:
+            proof_url = StorageService().create_signed_url(rec.proof_path)
+        except Exception:
+            proof_url = None
+    return {
+        "id": rec.id,
+        "case_id": rec.case_id,
+        "case_code": case.case_code if case else None,
+        "school_id": rec.school_id,
+        "submitted_by_id": rec.submitted_by_id,
+        "month": rec.month,
+        "days_open": rec.days_open,
+        "days_present": rec.days_present,
+        "percentage": rec.percentage,
+        "alert_triggered": rec.alert_triggered,
+        "proof_url": proof_url,
+        "status": rec.status,
+        "decision_note": rec.decision_note,
+        "created_at": rec.created_at,
+    }
 
-    if req.days_present > req.days_open:
+
+def record_attendance(
+    db: Session,
+    user: User,
+    case_code: str,
+    month: str,
+    days_open: int,
+    days_present: int,
+    file: UploadFile | None = None,
+) -> dict:
+    case = get_case_by_code(db, case_code)
+    is_approved_supporter = (
+        user.role == "supporter"
+        and user.status == "verified"
+        and case.responsible_supporter_id == user.id
+        and case.responsibility_status == "approved"
+    )
+    if user.role != "admin" and not is_approved_supporter:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the approved responsible supporter or admin can submit attendance",
+        )
+
+    if days_open <= 0 or days_open > 31 or days_present < 0 or days_present > days_open:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="days_present cannot exceed days_open",
         )
 
-    pct = (Decimal(req.days_present) / Decimal(req.days_open)) * Decimal("100")
+    proof_path: str | None = None
+    if file and file.filename:
+        try:
+            proof_path = StorageService().upload_file(case.case_code, file)
+        except Exception:
+            proof_path = f"{case.case_code}/{file.filename}"
+
+    pct = (Decimal(days_present) / Decimal(days_open)) * Decimal("100")
     pct = pct.quantize(Decimal("0.01"))
-    alert_triggered = pct < Decimal("75.00")
 
     record = AttendanceRecord(
         case_id=case.id,
-        school_id=case.linked_school_id or user.id,
-        month=req.month,
-        days_open=req.days_open,
-        days_present=req.days_present,
+        submitted_by_id=user.id,
+        month=month,
+        days_open=days_open,
+        days_present=days_present,
         percentage=pct,
-        alert_triggered=alert_triggered,
+        alert_triggered=False,
+        proof_path=proof_path,
+        status="pending",
     )
     db.add(record)
-    db.add(
-        CaseStatusEvent(
-            case_id=case.id,
-            from_status=case.status,
-            to_status=case.status,
-            actor_id=user.id,
-            actor_role=user.role,
-            note=f"Attendance recorded for {req.month}: {pct}% ({req.days_present}/{req.days_open} days)",
-        )
-    )
 
-    notify_ids = {case.submitted_by_id}
-    if case.responsible_supporter_id:
-        notify_ids.add(case.responsible_supporter_id)
     for adm in db.scalars(select(User).where(User.role == "admin")).all():
-        notify_ids.add(adm.id)
-    notify_ids.discard(user.id)
-
-    title = (
-        f"Low Attendance Alert: {case.case_code}"
-        if alert_triggered
-        else f"Attendance updated: {case.case_code}"
-    )
-    msg = (
-        f"Attendance for {req.month} was {pct}% (below 75%). Please follow up."
-        if alert_triggered
-        else f"Attendance for {req.month} was {pct}% ({req.days_present}/{req.days_open} days)."
-    )
-    for uid in notify_ids:
-        db.add(Notification(user_id=uid, case_id=case.id, title=title, message=msg))
-
-    if alert_triggered:
-        # F9: For child_working cases, create a follow-up task; never stop food support automatically
-        barriers = case.barriers or []
-        if case.primary_barrier == "child_working" or "child_working" in barriers:
+        if adm.id != user.id:
             db.add(
-                ActionTask(
+                Notification(
+                    user_id=adm.id,
                     case_id=case.id,
-                    barrier_code="child_working",
-                    title=f"Low attendance follow-up (<75% in {req.month})",
-                    assignee_id=case.responsible_supporter_id,
-                    status="pending",
-                    note=f"Attendance dropped to {pct}% in {req.month}. Food support remains active.",
+                    title=f"Attendance submitted: {case.case_code}",
+                    message=f"Attendance for {month} ({days_present}/{days_open}) is awaiting admin approval.",
                 )
             )
 
@@ -111,21 +119,114 @@ def record_attendance(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Attendance for {req.month} is already recorded for this case",
+            detail=f"Attendance for {month} is already recorded for this case",
         )
     db.refresh(record)
-    return record
+    return _enrich_attendance(db, record)
 
 
-def list_attendance(db: Session, case_code: str) -> list[AttendanceRecord]:
+def review_attendance(
+    db: Session, admin: User, attendance_id: uuid.UUID, req: AttendanceReviewRequest
+) -> dict:
+    rec = db.get(AttendanceRecord, attendance_id)
+    if not rec:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attendance record not found")
+    if rec.status != "pending":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Already reviewed")
+    case = db.get(ChildCase, rec.case_id)
+    if not case:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+
+    rec.reviewed_by_id = admin.id
+    rec.reviewed_at = datetime.now(timezone.utc)
+    rec.decision_note = req.note
+
+    if req.decision == "approve":
+        rec.status = "approved"
+        alert_triggered = rec.percentage < Decimal("75.00")
+        rec.alert_triggered = alert_triggered
+
+        db.add(
+            CaseStatusEvent(
+                case_id=case.id,
+                from_status=case.status,
+                to_status=case.status,
+                actor_id=admin.id,
+                actor_role=admin.role,
+                note=f"Attendance approved for {rec.month}: {rec.percentage}% ({rec.days_present}/{rec.days_open} days)",
+            )
+        )
+
+        notify_ids = {case.submitted_by_id}
+        if case.responsible_supporter_id:
+            notify_ids.add(case.responsible_supporter_id)
+        for adm in db.scalars(select(User).where(User.role == "admin")).all():
+            notify_ids.add(adm.id)
+
+        title = (
+            f"Low Attendance Alert: {case.case_code}"
+            if alert_triggered
+            else f"Attendance approved: {case.case_code}"
+        )
+        msg = (
+            f"Attendance for {rec.month} was {rec.percentage}% (below 75%). Please follow up."
+            if alert_triggered
+            else f"Attendance for {rec.month} was approved ({rec.percentage}%)."
+        )
+        for uid in notify_ids:
+            db.add(Notification(user_id=uid, case_id=case.id, title=title, message=msg))
+
+        if alert_triggered:
+            barriers = case.barriers or []
+            if case.primary_barrier == "child_working" or "child_working" in barriers:
+                db.add(
+                    ActionTask(
+                        case_id=case.id,
+                        barrier_code="child_working",
+                        title=f"Low attendance follow-up (<75% in {rec.month})",
+                        assignee_id=case.responsible_supporter_id,
+                        status="pending",
+                        note=f"Attendance dropped to {rec.percentage}% in {rec.month}. Food support remains active.",
+                    )
+                )
+    else:
+        rec.status = "rejected"
+        if rec.submitted_by_id and rec.submitted_by_id != admin.id:
+            db.add(
+                Notification(
+                    user_id=rec.submitted_by_id,
+                    case_id=case.id,
+                    title=f"Attendance rejected: {case.case_code}",
+                    message=req.note or f"Attendance submission for {rec.month} was rejected.",
+                )
+            )
+
+    db.commit()
+    db.refresh(rec)
+    return _enrich_attendance(db, rec)
+
+
+def list_attendance(db: Session, case_code: str, viewer: User | None = None) -> list[dict]:
     case = get_case_by_code(db, case_code)
-    return list(
-        db.scalars(
-            select(AttendanceRecord)
-            .where(AttendanceRecord.case_id == case.id)
-            .order_by(AttendanceRecord.month.asc())
-        ).all()
+    can_see_pending = viewer is not None and (
+        viewer.role == "admin"
+        or viewer.id == case.submitted_by_id
+        or (viewer.id == case.responsible_supporter_id and case.responsibility_status == "approved")
     )
+    stmt = select(AttendanceRecord).where(AttendanceRecord.case_id == case.id)
+    if not can_see_pending:
+        stmt = stmt.where(AttendanceRecord.status == "approved")
+    rows = db.scalars(stmt.order_by(AttendanceRecord.month.asc())).all()
+    return [_enrich_attendance(db, r) for r in rows]
+
+
+def list_pending_attendance_admin(db: Session) -> list[dict]:
+    rows = db.scalars(
+        select(AttendanceRecord)
+        .where(AttendanceRecord.status == "pending")
+        .order_by(AttendanceRecord.created_at.asc())
+    ).all()
+    return [_enrich_attendance(db, r) for r in rows]
 
 
 def _enrich_transfer(db: Session, tr: CaseTransfer) -> dict:

@@ -35,13 +35,12 @@ npm run dev
 ```
 
 ## Demo Logins
-Use the one-click demo login buttons on `/login` (`family`, `supporter`, `school`, `admin`). The frontend sends only the selected role to `POST /auth/demo-login`, and the backend looks up the synthetic `is_demo` account in PostgreSQL.
+Use the one-click demo login buttons on `/login` (`family`, `supporter`, `admin`). The frontend sends only the selected role to `POST /auth/demo-login`, and the backend looks up the synthetic `is_demo` account in PostgreSQL.
 
 ## Privacy & Security Rules
 - **Public / unverified supporter**: case code, age, class, district, needs.
 - **Verified supporter before approval**: above + upazila, barrier, story, timeline.
-- **Approved responsible supporter / submitter / admin**: name, signed photo URL, address, guardian phone.
-- **School linked to the case**: name, class, birth registration last-4 check, attendance.
+- **Approved responsible supporter / submitter / admin**: name, signed photo URL, address, guardian phone; the approved responsible supporter also submits school name, admission proof, fee receipt, and monthly attendance with proof files (reviewed and approved by admin).
 - Every identity view is recorded in `identity_audit_logs`.
 - Birth registration numbers are stored only as an HMAC + last 4 digits, with a database-level unique constraint on active cases.
 

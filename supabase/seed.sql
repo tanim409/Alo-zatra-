@@ -99,13 +99,11 @@ ON CONFLICT (code) DO UPDATE SET
   default_amount = EXCLUDED.default_amount,
   default_frequency = EXCLUDED.default_frequency;
 
--- 4. Demo Users (is_demo = true, one per role; password: DemoPassword123!)
+-- 4. Demo Users (is_demo = true, one per role: family, supporter, admin; password: DemoPassword123!)
 INSERT INTO users (id, email, password_hash, full_name, role, status, organization_name, phone, district, verification_note, is_demo, created_at, updated_at) VALUES
   ('11111111-1111-1111-1111-111111111111', 'family.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Rahima Begum', 'family', 'verified', NULL, '+8801000000001', 'dhaka', 'Verified family/helper account', true, NOW(), NOW()),
   ('22222222-2222-2222-2222-222222222222', 'supporter.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Alo Foundation', 'supporter', 'verified', 'Alo Education Trust', '+8801000000002', 'dhaka', 'Verified account', true, NOW(), NOW()),
-  ('33333333-3333-3333-3333-333333333333', 'school.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Mirpur Model Govt. Primary School', 'school', 'verified', 'Mirpur Model Govt. Primary School', '+8801000000003', 'dhaka', 'Verified school', true, NOW(), NOW()),
-  ('44444444-4444-4444-4444-444444444444', 'admin.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'ShikkhaSetu Admin', 'admin', 'verified', 'ShikkhaSetu Core', '+8801000000004', 'dhaka', 'System administrator', true, NOW(), NOW()),
-  ('55555555-5555-5555-5555-555555555555', 'school2.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Chattogram Ideal Primary School', 'school', 'verified', 'Chattogram Ideal Primary School', '+8801000000005', 'chattogram', 'Verified school', false, NOW(), NOW())
+  ('44444444-4444-4444-4444-444444444444', 'admin.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'ShikkhaSetu Admin', 'admin', 'verified', 'ShikkhaSetu Core', '+8801000000004', 'dhaka', 'System administrator', true, NOW(), NOW())
 ON CONFLICT (email) DO NOTHING;
 
 -- 5. Synthetic Demo Cases (covering every status)
@@ -124,7 +122,7 @@ INSERT INTO cases (
     false, NULL, 'Class 3', 'child stopped attending after family moved for work.', 'cost', '["cost", "school_far"]'::jsonb,
     true, 'demo_hmac_0001_synthetic_only', '4321', NULL, NULL,
     NULL, 'none', NULL, false, false,
-    '33333333-3333-3333-3333-333333333333', NOW() - INTERVAL '9 days', NOW() - INTERVAL '10 days', NOW() - INTERVAL '9 days'
+    NULL, NOW() - INTERVAL '9 days', NOW() - INTERVAL '10 days', NOW() - INTERVAL '9 days'
   ),
   -- Case 2: verified + child_working + temp_id (no certificate)
   (
@@ -141,8 +139,8 @@ INSERT INTO cases (
     'Rafiul Islam', 8, 'boy', 'dhaka', 'Mirpur', 'Section 6, Mirpur, Dhaka', 'Jamal Uddin', '+8801000000103', NULL,
     false, 'Mirpur Model Govt. Primary School', 'Class 2', 'supporter assigned, school admission in progress.', 'cost', '["cost"]'::jsonb,
     true, 'demo_hmac_0003_synthetic_only', '8765', NULL, NULL,
-    '22222222-2222-2222-2222-222222222222', 'approved', '33333333-3333-3333-3333-333333333333', false, false,
-    '33333333-3333-3333-3333-333333333333', NOW() - INTERVAL '6 days', NOW() - INTERVAL '7 days', NOW() - INTERVAL '2 days'
+    '22222222-2222-2222-2222-222222222222', 'approved', NULL, false, false,
+    NULL, NOW() - INTERVAL '6 days', NOW() - INTERVAL '7 days', NOW() - INTERVAL '2 days'
   ),
   -- Case 4: admitted (with low attendance < 75% for F9/F11 demo!)
   (
@@ -150,8 +148,8 @@ INSERT INTO cases (
     'Sumaiya Khatun', 10, 'girl', 'dhaka', 'Mirpur', 'Section 2, Mirpur, Dhaka', 'Nargis Begum', '+8801000000104', NULL,
     true, 'Mirpur Model Govt. Primary School', 'Class 4', 'child admitted and receiving monthly food support.', 'child_working', '["child_working", "cost"]'::jsonb,
     true, 'demo_hmac_0004_synthetic_only', '2468', NULL, NULL,
-    '22222222-2222-2222-2222-222222222222', 'approved', '33333333-3333-3333-3333-333333333333', true, false,
-    '33333333-3333-3333-3333-333333333333', NOW() - INTERVAL '45 days', NOW() - INTERVAL '50 days', NOW() - INTERVAL '1 day'
+    '22222222-2222-2222-2222-222222222222', 'approved', NULL, true, false,
+    NULL, NOW() - INTERVAL '45 days', NOW() - INTERVAL '50 days', NOW() - INTERVAL '1 day'
   ),
   -- Case 5: fees_paid
   (
@@ -159,7 +157,7 @@ INSERT INTO cases (
     'Nabil Ahmed', 7, 'boy', 'gazipur', 'Tongi', 'Station Road, Tongi, Gazipur', 'Farida Yasmin', '+8801000000105', NULL,
     true, 'Mirpur Model Govt. Primary School', 'Class 1', 'enrolled and fees paid.', 'school_far', '["school_far"]'::jsonb,
     true, 'demo_hmac_0005_synthetic_only', '1357', NULL, NULL,
-    '22222222-2222-2222-2222-222222222222', 'approved', '33333333-3333-3333-3333-333333333333', true, true,
+    '22222222-2222-2222-2222-222222222222', 'approved', NULL, true, true,
     '44444444-4444-4444-4444-444444444444', NOW() - INTERVAL '30 days', NOW() - INTERVAL '35 days', NOW() - INTERVAL '5 days'
   ),
   -- Case 6: completed
@@ -168,7 +166,7 @@ INSERT INTO cases (
     'Farhana Yasmin', 12, 'girl', 'chattogram', 'Kotwali', 'Anderkilla, Chattogram', 'Rezaul Karim', '+8801000000106', NULL,
     true, 'Chattogram Ideal Primary School', 'Class 6', 'completed primary transition.', 'family_unwilling', '["family_unwilling"]'::jsonb,
     true, 'demo_hmac_0006_synthetic_only', '9876', NULL, NULL,
-    '22222222-2222-2222-2222-222222222222', 'approved', '55555555-5555-5555-5555-555555555555', true, true,
+    '22222222-2222-2222-2222-222222222222', 'approved', NULL, true, true,
     '44444444-4444-4444-4444-444444444444', NOW() - INTERVAL '90 days', NOW() - INTERVAL '95 days', NOW() - INTERVAL '10 days'
   ),
   -- Case 7: submitted (awaiting verification)
@@ -216,11 +214,11 @@ ON CONFLICT (id) DO NOTHING;
 -- 7. Status Events
 INSERT INTO case_status_events (id, case_id, from_status, to_status, actor_id, actor_role, note, created_at) VALUES
   ('cccccccc-cccc-cccc-cccc-ccccccccccc1', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1', NULL, 'submitted', '11111111-1111-1111-1111-111111111111', 'family', 'Case submitted', NOW() - INTERVAL '10 days'),
-  ('cccccccc-cccc-cccc-cccc-ccccccccccc2', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'submitted', 'verified', '33333333-3333-3333-3333-333333333333', 'school', 'Verified by local school representative', NOW() - INTERVAL '9 days'),
+  ('cccccccc-cccc-cccc-cccc-ccccccccccc2', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'submitted', 'verified', '44444444-4444-4444-4444-444444444444', 'admin', 'Verified by local school representative', NOW() - INTERVAL '9 days'),
   ('cccccccc-cccc-cccc-cccc-ccccccccccc3', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', NULL, 'submitted', '11111111-1111-1111-1111-111111111111', 'family', 'Case submitted', NOW() - INTERVAL '50 days'),
-  ('cccccccc-cccc-cccc-cccc-ccccccccccc4', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'submitted', 'verified', '33333333-3333-3333-3333-333333333333', 'school', 'Verified', NOW() - INTERVAL '45 days'),
+  ('cccccccc-cccc-cccc-cccc-ccccccccccc4', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'submitted', 'verified', '44444444-4444-4444-4444-444444444444', 'admin', 'Verified', NOW() - INTERVAL '45 days'),
   ('cccccccc-cccc-cccc-cccc-ccccccccccc5', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'verified', 'accepted', '44444444-4444-4444-4444-444444444444', 'admin', 'Supporter responsibility approved', NOW() - INTERVAL '40 days'),
-  ('cccccccc-cccc-cccc-cccc-ccccccccccc6', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'accepted', 'admitted', '33333333-3333-3333-3333-333333333333', 'school', 'Admitted to Class 4', NOW() - INTERVAL '35 days')
+  ('cccccccc-cccc-cccc-cccc-ccccccccccc6', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'accepted', 'admitted', '44444444-4444-4444-4444-444444444444', 'admin', 'Admitted to Class 4', NOW() - INTERVAL '35 days')
 ON CONFLICT (id) DO NOTHING;
 
 -- 8. Barrier Action Tasks
@@ -242,11 +240,11 @@ INSERT INTO food_deliveries (id, pledge_id, month_number, month_label, status, d
   ('ffffffff-ffff-ffff-ffff-fffffffffff3', 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1', 3, '2026-04', 'pending', NULL, NULL)
 ON CONFLICT (id) DO NOTHING;
 
--- 10. Attendance Records for Case 4 (3 months, including one low-attendance < 75% month!)
-INSERT INTO attendance_records (id, case_id, school_id, month, days_open, days_present, percentage, alert_triggered, created_at) VALUES
-  ('12121212-1212-1212-1212-121212121210', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', '33333333-3333-3333-3333-333333333333', '2026-01', 23, 21, 91.30, false, NOW() - INTERVAL '45 days'),
-  ('12121212-1212-1212-1212-121212121211', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', '33333333-3333-3333-3333-333333333333', '2026-02', 22, 19, 86.36, false, NOW() - INTERVAL '20 days'),
-  ('12121212-1212-1212-1212-121212121212', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', '33333333-3333-3333-3333-333333333333', '2026-03', 20, 12, 60.00, true, NOW() - INTERVAL '1 day')
+-- 10. Attendance Records for Case 4 (3 months, approved, including one low-attendance < 75% month!)
+INSERT INTO attendance_records (id, case_id, school_id, submitted_by_id, month, days_open, days_present, percentage, alert_triggered, status, created_at) VALUES
+  ('12121212-1212-1212-1212-121212121210', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', NULL, '22222222-2222-2222-2222-222222222222', '2026-01', 23, 21, 91.30, false, 'approved', NOW() - INTERVAL '45 days'),
+  ('12121212-1212-1212-1212-121212121211', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', NULL, '22222222-2222-2222-2222-222222222222', '2026-02', 22, 19, 86.36, false, 'approved', NOW() - INTERVAL '20 days'),
+  ('12121212-1212-1212-1212-121212121212', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', NULL, '22222222-2222-2222-2222-222222222222', '2026-03', 20, 12, 60.00, true, 'approved', NOW() - INTERVAL '1 day')
 ON CONFLICT (case_id, month) DO NOTHING;
 
 -- 11. Sample Child Report (F13)

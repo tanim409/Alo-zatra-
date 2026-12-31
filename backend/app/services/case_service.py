@@ -11,6 +11,7 @@ from app.core.security import compute_birth_hmac
 from app.core.storage import StorageService
 from app.models.case import (
     ActionTask,
+    CaseConfirmation,
     CaseNeed,
     CaseQuestion,
     CaseStatusEvent,
@@ -21,6 +22,7 @@ from app.models.case import (
 from app.models.lookup import Barrier, NeedType
 from app.models.notification import Notification
 from app.models.user import User
+from app.schemas.features import ConfirmationReviewRequest
 from app.schemas.case import (
     CaseCreateRequest,
     CaseQuestionCreate,
@@ -371,12 +373,12 @@ def list_cases(
 
 
 def list_verification_queue(db: Session, user: User) -> list[ChildCase]:
-    if user.role not in ("school", "supporter", "admin"):
+    if user.role not in ("supporter", "admin"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
     if user.role != "admin" and user.status != "verified":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only verified schools or organisations can access the verification queue",
+            detail="Only verified organisations or admins can access the verification queue",
         )
     stmt = (
         select(ChildCase)
@@ -397,7 +399,7 @@ def list_verification_queue(db: Session, user: User) -> list[ChildCase]:
 def verify_case(
     db: Session, user: User, case_code: str, req: VerifyCaseRequest
 ) -> ChildCase:
-    if user.role not in ("school", "supporter", "admin"):
+    if user.role not in ("supporter", "admin"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
     if user.role != "admin" and user.status != "verified":
         raise HTTPException(
@@ -889,6 +891,173 @@ def create_case_question(
     return _enrich_question(db, q)
 
 
+def _enrich_confirmation(db: Session, c: CaseConfirmation) -> dict:
+    case = db.get(ChildCase, c.case_id)
+    sup = db.get(User, c.supporter_id)
+    proof_url = None
+    if c.proof_path:
+        try:
+            proof_url = StorageService().create_signed_url(c.proof_path)
+        except Exception:
+            proof_url = None
+    return {
+        "id": c.id,
+        "case_id": c.case_id,
+        "case_code": case.case_code if case else None,
+        "supporter_id": c.supporter_id,
+        "supporter_name": (sup.organization_name or sup.full_name) if sup else None,
+        "confirmation_type": c.confirmation_type,
+        "school_name": c.school_name,
+        "proof_url": proof_url,
+        "note": c.note,
+        "status": c.status,
+        "decision_note": c.decision_note,
+        "created_at": c.created_at,
+    }
+
+
+def submit_case_confirmation(
+    db: Session,
+    user: User,
+    case_code: str,
+    confirmation_type: str,
+    school_name: str | None,
+    note: str | None,
+    file: UploadFile | None,
+) -> dict:
+    case = get_case_by_code(db, case_code)
+    is_approved_supporter = (
+        user.role == "supporter"
+        and user.status == "verified"
+        and case.responsible_supporter_id == user.id
+        and case.responsibility_status == "approved"
+    )
+    if user.role != "admin" and not is_approved_supporter:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the approved responsible supporter or admin can submit admission or fee proofs",
+        )
+    if confirmation_type not in ("admission", "fee_receipt"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="confirmation_type must be 'admission' or 'fee_receipt'",
+        )
+
+    proof_path: str | None = None
+    if file and file.filename:
+        try:
+            proof_path = StorageService().upload_file(case.case_code, file)
+        except Exception:
+            proof_path = f"{case.case_code}/{file.filename}"
+
+    sub = CaseConfirmation(
+        case_id=case.id,
+        supporter_id=user.id,
+        confirmation_type=confirmation_type,
+        school_name=school_name,
+        proof_path=proof_path,
+        note=note,
+        status="pending",
+    )
+    db.add(sub)
+    for adm in db.scalars(select(User).where(User.role == "admin")).all():
+        if adm.id != user.id:
+            _create_notification(
+                db,
+                adm.id,
+                case.id,
+                f"Proof submitted on {case.case_code}",
+                f"{user.full_name} submitted {confirmation_type} proof for admin approval.",
+            )
+    db.commit()
+    db.refresh(sub)
+    return _enrich_confirmation(db, sub)
+
+
+def list_case_confirmations(db: Session, case_code: str) -> list[dict]:
+    case = get_case_by_code(db, case_code)
+    rows = db.scalars(
+        select(CaseConfirmation)
+        .where(CaseConfirmation.case_id == case.id)
+        .order_by(CaseConfirmation.created_at.desc())
+    ).all()
+    return [_enrich_confirmation(db, c) for c in rows]
+
+
+def list_pending_confirmations_admin(db: Session) -> list[dict]:
+    rows = db.scalars(
+        select(CaseConfirmation)
+        .where(CaseConfirmation.status == "pending")
+        .order_by(CaseConfirmation.created_at.asc())
+    ).all()
+    return [_enrich_confirmation(db, c) for c in rows]
+
+
+def review_case_confirmation(
+    db: Session, admin: User, confirmation_id: uuid.UUID, req: ConfirmationReviewRequest
+) -> dict:
+    sub = db.get(CaseConfirmation, confirmation_id)
+    if not sub:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Confirmation not found")
+    if sub.status != "pending":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Already reviewed")
+    case = db.get(ChildCase, sub.case_id)
+    if not case:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+
+    sub.reviewed_by_id = admin.id
+    sub.reviewed_at = datetime.now(timezone.utc)
+    sub.decision_note = req.note
+
+    if req.decision == "approve":
+        sub.status = "approved"
+        if sub.school_name:
+            case.school_name = sub.school_name
+        if sub.confirmation_type == "admission":
+            case.admission_confirmed = True
+            case.in_school = True
+            _transition_status(
+                db,
+                case,
+                "admitted",
+                admin,
+                req.note or f"Admission approved ({case.school_name or 'school'})",
+            )
+        elif sub.confirmation_type == "fee_receipt":
+            case.fee_receipt_confirmed = True
+            _transition_status(
+                db,
+                case,
+                "fees_paid",
+                admin,
+                req.note or "Fee receipt approved by admin",
+            )
+    else:
+        sub.status = "rejected"
+        _record_status_event(
+            db,
+            case,
+            case.status,
+            case.status,
+            admin,
+            f"{sub.confirmation_type} proof rejected: {req.note or 'No reason provided'}",
+        )
+
+    for uid in {sub.supporter_id, case.submitted_by_id}:
+        if uid != admin.id:
+            _create_notification(
+                db,
+                uid,
+                case.id,
+                f"{sub.confirmation_type} {sub.status}: {case.case_code}",
+                req.note or f"Your {sub.confirmation_type} submission was {sub.status}.",
+            )
+
+    db.commit()
+    db.refresh(sub)
+    return _enrich_confirmation(db, sub)
+
+
 def list_case_questions(db: Session, user: User, case_code: str) -> list[dict]:
     case = get_case_by_code(db, case_code)
     stmt = select(CaseQuestion).where(CaseQuestion.case_id == case.id)
@@ -929,3 +1098,170 @@ def reply_case_question(
     db.commit()
     db.refresh(q)
     return _enrich_question(db, q)
+
+
+def _enrich_confirmation(db: Session, c: CaseConfirmation) -> dict:
+    case = db.get(ChildCase, c.case_id)
+    sup = db.get(User, c.supporter_id)
+    proof_url = None
+    if c.proof_path:
+        try:
+            proof_url = StorageService().create_signed_url(c.proof_path)
+        except Exception:
+            proof_url = None
+    return {
+        "id": c.id,
+        "case_id": c.case_id,
+        "case_code": case.case_code if case else None,
+        "supporter_id": c.supporter_id,
+        "supporter_name": (sup.organization_name or sup.full_name) if sup else None,
+        "confirmation_type": c.confirmation_type,
+        "school_name": c.school_name,
+        "proof_url": proof_url,
+        "note": c.note,
+        "status": c.status,
+        "decision_note": c.decision_note,
+        "created_at": c.created_at,
+    }
+
+
+def submit_case_confirmation(
+    db: Session,
+    user: User,
+    case_code: str,
+    confirmation_type: str,
+    school_name: str | None,
+    note: str | None,
+    file: UploadFile | None,
+) -> dict:
+    case = get_case_by_code(db, case_code)
+    is_approved_supporter = (
+        user.role == "supporter"
+        and user.status == "verified"
+        and case.responsible_supporter_id == user.id
+        and case.responsibility_status == "approved"
+    )
+    if user.role != "admin" and not is_approved_supporter:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the approved responsible supporter or admin can submit admission or fee proofs",
+        )
+    if confirmation_type not in ("admission", "fee_receipt"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="confirmation_type must be 'admission' or 'fee_receipt'",
+        )
+
+    proof_path: str | None = None
+    if file and file.filename:
+        try:
+            proof_path = StorageService().upload_file(case.case_code, file)
+        except Exception:
+            proof_path = f"{case.case_code}/{file.filename}"
+
+    sub = CaseConfirmation(
+        case_id=case.id,
+        supporter_id=user.id,
+        confirmation_type=confirmation_type,
+        school_name=school_name,
+        proof_path=proof_path,
+        note=note,
+        status="pending",
+    )
+    db.add(sub)
+    for adm in db.scalars(select(User).where(User.role == "admin")).all():
+        if adm.id != user.id:
+            _create_notification(
+                db,
+                adm.id,
+                case.id,
+                f"Proof submitted on {case.case_code}",
+                f"{user.full_name} submitted {confirmation_type} proof for admin approval.",
+            )
+    db.commit()
+    db.refresh(sub)
+    return _enrich_confirmation(db, sub)
+
+
+def list_case_confirmations(db: Session, case_code: str) -> list[dict]:
+    case = get_case_by_code(db, case_code)
+    rows = db.scalars(
+        select(CaseConfirmation)
+        .where(CaseConfirmation.case_id == case.id)
+        .order_by(CaseConfirmation.created_at.desc())
+    ).all()
+    return [_enrich_confirmation(db, c) for c in rows]
+
+
+def list_pending_confirmations_admin(db: Session) -> list[dict]:
+    rows = db.scalars(
+        select(CaseConfirmation)
+        .where(CaseConfirmation.status == "pending")
+        .order_by(CaseConfirmation.created_at.asc())
+    ).all()
+    return [_enrich_confirmation(db, c) for c in rows]
+
+
+def review_case_confirmation(
+    db: Session, admin: User, confirmation_id: uuid.UUID, req: ConfirmationReviewRequest
+) -> dict:
+    sub = db.get(CaseConfirmation, confirmation_id)
+    if not sub:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Confirmation not found")
+    if sub.status != "pending":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Already reviewed")
+    case = db.get(ChildCase, sub.case_id)
+    if not case:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+
+    sub.reviewed_by_id = admin.id
+    sub.reviewed_at = datetime.now(timezone.utc)
+    sub.decision_note = req.note
+
+    if req.decision == "approve":
+        sub.status = "approved"
+        if sub.school_name:
+            case.school_name = sub.school_name
+        if sub.confirmation_type == "admission":
+            case.admission_confirmed = True
+            case.in_school = True
+            _transition_status(
+                db,
+                case,
+                "admitted",
+                admin,
+                req.note or f"Admission approved ({case.school_name or 'school'})",
+            )
+        elif sub.confirmation_type == "fee_receipt":
+            case.fee_receipt_confirmed = True
+            _transition_status(
+                db,
+                case,
+                "fees_paid",
+                admin,
+                req.note or "Fee receipt approved by admin",
+            )
+    else:
+        sub.status = "rejected"
+        _record_status_event(
+            db,
+            case,
+            case.status,
+            case.status,
+            admin,
+            f"{sub.confirmation_type} proof rejected: {req.note or 'No reason provided'}",
+        )
+
+    for uid in {sub.supporter_id, case.submitted_by_id}:
+        if uid != admin.id:
+            _create_notification(
+                db,
+                uid,
+                case.id,
+                f"{sub.confirmation_type} {sub.status}: {case.case_code}",
+                req.note or f"Your {sub.confirmation_type} submission was {sub.status}.",
+            )
+
+    db.commit()
+    db.refresh(sub)
+    return _enrich_confirmation(db, sub)

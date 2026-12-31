@@ -1,4 +1,4 @@
-export type UserRole = 'family' | 'supporter' | 'school' | 'admin';
+export type UserRole = 'family' | 'supporter' | 'admin';
 export type UserStatus = 'pending' | 'verified' | 'suspended';
 export type CaseStatus =
   | 'submitted'
@@ -164,12 +164,32 @@ export interface FoodPledge {
 export interface AttendanceRecord {
   id: string;
   case_id: string;
-  school_id: string;
+  case_code?: string | null;
+  school_id?: string | null;
+  submitted_by_id?: string | null;
   month: string;
   days_open: number;
   days_present: number;
   percentage: string;
   alert_triggered: boolean;
+  proof_url?: string | null;
+  status: 'pending' | 'approved' | 'rejected' | string;
+  decision_note?: string | null;
+  created_at: string;
+}
+
+export interface CaseConfirmation {
+  id: string;
+  case_id: string;
+  case_code?: string | null;
+  supporter_id: string;
+  supporter_name?: string | null;
+  confirmation_type: 'admission' | 'fee_receipt' | string;
+  school_name?: string | null;
+  proof_url?: string | null;
+  note?: string | null;
+  status: 'pending' | 'approved' | 'rejected' | string;
+  decision_note?: string | null;
   created_at: string;
 }
 

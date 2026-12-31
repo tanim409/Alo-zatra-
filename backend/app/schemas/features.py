@@ -86,15 +86,47 @@ class AttendanceCreateRequest(BaseModel):
 class AttendanceOut(BaseModel):
     id: uuid.UUID
     case_id: uuid.UUID
-    school_id: uuid.UUID
+    case_code: str | None = None
+    school_id: uuid.UUID | None = None
+    submitted_by_id: uuid.UUID | None = None
     month: str
     days_open: int
     days_present: int
     percentage: Decimal
     alert_triggered: bool
+    proof_url: str | None = None
+    status: str = "approved"
+    decision_note: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class AttendanceReviewRequest(BaseModel):
+    decision: Literal["approve", "reject"]
+    note: str | None = Field(default=None, max_length=500)
+
+
+class CaseConfirmationOut(BaseModel):
+    id: uuid.UUID
+    case_id: uuid.UUID
+    case_code: str | None = None
+    supporter_id: uuid.UUID
+    supporter_name: str | None = None
+    confirmation_type: str
+    school_name: str | None = None
+    proof_url: str | None = None
+    note: str | None = None
+    status: str
+    decision_note: str | None = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ConfirmationReviewRequest(BaseModel):
+    decision: Literal["approve", "reject"]
+    note: str | None = Field(default=None, max_length=500)
 
 
 class ItemPledgeCreateRequest(BaseModel):

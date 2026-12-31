@@ -240,38 +240,59 @@ def test_flow_5_item_and_food_pledge_updates_all_sides(client: TestClient):
     assert any(code in n["title"] for n in fam_notifs)
 
 
-def test_flow_6_school_confirms_admission_and_attendance(client: TestClient):
+def test_flow_6_supporter_proofs_and_admin_approval(client: TestClient):
     family_h = _login(client, "family@test.org")
     supporter_h = _login(client, "supporter@test.org")
-    school_h = _login(client, "school@test.org")
     admin_h = _login(client, "admin@test.org")
 
-    # Find an accepted case and confirm admission
+    # Find an accepted case and submit admission proof as approved responsible supporter
     accepted = next(c for c in client.get("/cases", headers=supporter_h).json() if c["status"] == "accepted")
     code = accepted["case_code"]
 
     adm = client.post(
-        f"/cases/{code}/school-confirm",
-        json={"action": "confirm_admission", "school_name": "Test Primary School"},
-        headers=school_h,
+        f"/cases/{code}/confirmations",
+        data={"confirmation_type": "admission", "school_name": "Test Primary School"},
+        files={"file": ("admission.pdf", b"pdf-proof", "application/pdf")},
+        headers=supporter_h,
     )
-    assert adm.status_code == 200
-    assert adm.json()["status"] == "admitted"
+    assert adm.status_code == 201, adm.text
+    conf_id = adm.json()["id"]
+    # Case remains accepted until admin approves
+    assert client.get(f"/cases/{code}", headers=supporter_h).json()["status"] == "accepted"
 
-    # Record attendance
+    adm_rev = client.post(
+        f"/admin/confirmations/{conf_id}/review",
+        json={"decision": "approve"},
+        headers=admin_h,
+    )
+    assert adm_rev.status_code == 200
+    assert client.get(f"/cases/{code}", headers=supporter_h).json()["status"] == "admitted"
+
+    # Submit attendance with proof -> pending until admin approves
     att = client.post(
         f"/cases/{code}/attendance",
-        json={"month": "2026-05", "days_open": 20, "days_present": 18},
-        headers=school_h,
+        data={"month": "2026-05", "days_open": "20", "days_present": "18"},
+        files={"file": ("attendance.jpg", b"img-proof", "image/jpeg")},
+        headers=supporter_h,
     )
-    assert att.status_code == 201
+    assert att.status_code == 201, att.text
+    att_id = att.json()["id"]
+    assert att.json()["status"] == "pending"
+
+    att_rev = client.post(
+        f"/admin/attendance/{att_id}/review",
+        json={"decision": "approve"},
+        headers=admin_h,
+    )
+    assert att_rev.status_code == 200
+    assert att_rev.json()["status"] == "approved"
 
     # Family, Supporter, Admin all have attendance & notification & timeline
     for h in (family_h, supporter_h, admin_h):
         notifs = client.get("/notifications", headers=h).json()
         assert any(code in n["title"] for n in notifs)
     detail = client.get(f"/cases/{code}", headers=family_h).json()
-    assert any("Attendance recorded" in (e["note"] or "") for e in detail["status_events"])
+    assert any("Attendance approved" in (e["note"] or "") for e in detail["status_events"])
 
 
 def test_flow_7_question_report_and_transfer_end_to_end(client: TestClient):

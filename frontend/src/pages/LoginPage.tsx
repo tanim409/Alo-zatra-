@@ -166,8 +166,8 @@ export function LoginPage() {
             <p className="text-xs text-muted mb-4">
               Verification in demo accounts is simulated and labelled.
             </p>
-            <div className="grid grid-cols-2 gap-2.5">
-              {(['family', 'supporter', 'school', 'admin'] as UserRole[]).map((role) => (
+            <div className="grid grid-cols-3 gap-2.5">
+              {(['family', 'supporter', 'admin'] as UserRole[]).map((role) => (
                 <button
                   key={role}
                   type="button"

@@ -11,7 +11,7 @@ export function RegisterPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'family' | 'supporter' | 'school'>('supporter');
+  const [role, setRole] = useState<'family' | 'supporter'>('supporter');
   const [organizationName, setOrganizationName] = useState('');
   const [phone, setPhone] = useState('');
   const [district, setDistrict] = useState('');
@@ -65,12 +65,11 @@ export function RegisterPage() {
             <select
               id="reg-role"
               value={role}
-              onChange={(e) => setRole(e.target.value as 'family' | 'supporter' | 'school')}
+              onChange={(e) => setRole(e.target.value as 'family' | 'supporter')}
               className="touch-target w-full px-3.5 py-2.5 rounded-[10px] border border-border bg-bg text-sm"
             >
               <option value="supporter">Supporter (Individual / NGO)</option>
               <option value="family">Family / Helper</option>
-              <option value="school">School</option>
             </select>
           </div>
 

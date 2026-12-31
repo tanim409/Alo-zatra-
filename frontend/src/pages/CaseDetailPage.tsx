@@ -20,6 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
 import type {
   AttendanceRecord,
+  CaseConfirmation,
   CaseItem,
   CaseQuestion,
   CaseTransfer,
@@ -64,6 +65,11 @@ export function CaseDetailPage() {
   const [attMonth, setAttMonth] = useState('2026-04');
   const [attOpen, setAttOpen] = useState('22');
   const [attPresent, setAttPresent] = useState('20');
+  const [attProofFile, setAttProofFile] = useState<File | null>(null);
+  const [confirmations, setConfirmations] = useState<CaseConfirmation[]>([]);
+  const [confSchoolName, setConfSchoolName] = useState('');
+  const [confNote, setConfNote] = useState('');
+  const [confFile, setConfFile] = useState<File | null>(null);
   const [transferDistrict, setTransferDistrict] = useState('chattogram');
   const [transferReason, setTransferReason] = useState('');
   const [transferExpectedDate, setTransferExpectedDate] = useState('');
@@ -83,14 +89,16 @@ export function CaseDetailPage() {
       setFoodPledges(fp);
       setAttendance(att);
       if (user) {
-        const [tr, mineResp, qs] = await Promise.all([
+        const [tr, mineResp, qs, confs] = await Promise.all([
           apiFetch<CaseTransfer[]>(`/cases/${code}/transfers`).catch(() => []),
           apiFetch<ResponsibilityRequest | null>(`/cases/${code}/responsibility/mine`).catch(() => null),
           apiFetch<CaseQuestion[]>(`/cases/${code}/questions`).catch(() => []),
+          apiFetch<CaseConfirmation[]>(`/cases/${code}/confirmations`).catch(() => []),
         ]);
         setTransfers(tr);
         setMyRespReq(mineResp);
         setQuestions(qs);
+        setConfirmations(confs);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : t.errorGeneric);
@@ -204,13 +212,12 @@ export function CaseDetailPage() {
             );
           })}
         </ol>
-        {user?.role !== 'school' &&
-          user?.role !== 'admin' &&
+        {user?.role !== 'admin' &&
           ['accepted', 'admitted', 'fees_paid'].includes(item.status) && (
             <p className="text-xs text-muted text-center pt-1">
               {lang === 'bn'
-                ? 'এই ধাপগুলো শুধু সংযুক্ত স্কুল বা অ্যাডমিন আপডেট করতে পারেন।'
-                : 'Progress indicator only — only the linked school or an admin can confirm admission, fees, and completion.'}
+                ? 'এই ধাপগুলো দায়িত্বপ্রাপ্ত সহায়তাকারীর প্রমাণের পর অ্যাডমিন অনুমোদন করেন।'
+                : 'Only admin-approved admission and fee proofs advance these steps.'}
             </p>
           )}
       </section>
@@ -937,78 +944,154 @@ export function CaseDetailPage() {
         </div>
       )}
 
-      {(user?.role === 'school' || user?.role === 'admin') &&
+      {/* Approved Responsible Supporter: School Admission & Fee Proof Submissions */}
+      {(user?.id === item.responsible_supporter_id || user?.role === 'admin') &&
         ['accepted', 'admitted', 'fees_paid'].includes(item.status) && (
-          <section className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-3">
-            <h2 className="font-bold">School Confirmation</h2>
-            <div className="flex flex-wrap gap-2">
-              {item.status === 'accepted' && (
+          <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+            <h2 className="text-lg font-bold">School Admission &amp; Fee Proofs</h2>
+            <p className="text-xs text-muted">
+              Approved responsible supporter submits school name, admission proof, and fee receipt. Admin approves before status changes.
+            </p>
+
+            {confirmations.length > 0 && (
+              <ul className="space-y-2 text-xs">
+                {confirmations.map((cf) => (
+                  <li
+                    key={cf.id}
+                    className="p-3 rounded-xl border border-border bg-bg flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div>
+                      <span className="font-semibold capitalize">
+                        {cf.confirmation_type.replace('_', ' ')}
+                      </span>
+                      {cf.school_name ? ` • ${cf.school_name}` : ''}
+                      {cf.note ? ` • ${cf.note}` : ''}
+                      {cf.decision_note ? ` • Admin: ${cf.decision_note}` : ''}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {cf.proof_url && (
+                        <a
+                          href={cf.proof_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline text-primary"
+                        >
+                          View proof
+                        </a>
+                      )}
+                      <span
+                        className={`px-2 py-0.5 rounded-full border capitalize font-medium ${
+                          cf.status === 'approved'
+                            ? 'bg-soft text-primary border-[#A5D3C4]'
+                            : cf.status === 'rejected'
+                            ? 'bg-[#FDECEC] text-[#8F2424] border-[#F5C2C2]'
+                            : 'bg-[#FFF3EC] text-[#9A4212] border-[#F6D3BE]'
+                        }`}
+                      >
+                        {cf.status}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {(item.status === 'accepted' || item.status === 'admitted') && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const cType = item.status === 'accepted' ? 'admission' : 'fee_receipt';
+                  void runAction(
+                    'submit-conf',
+                    async () => {
+                      const fd = new FormData();
+                      fd.append('confirmation_type', cType);
+                      if (confSchoolName) fd.append('school_name', confSchoolName);
+                      if (confNote) fd.append('note', confNote);
+                      if (confFile) fd.append('file', confFile);
+                      await apiFetch(`/cases/${item.case_code}/confirmations`, {
+                        method: 'POST',
+                        body: fd,
+                      });
+                      setConfSchoolName('');
+                      setConfNote('');
+                      setConfFile(null);
+                    },
+                    `${cType === 'admission' ? 'Admission' : 'Fee receipt'} proof submitted for admin review.`
+                  );
+                }}
+                className="p-4 rounded-xl border border-border bg-bg space-y-3"
+              >
+                <h3 className="text-sm font-bold">
+                  {item.status === 'accepted'
+                    ? 'Submit School Name & Admission Proof'
+                    : 'Submit Fee Receipt Proof'}
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {item.status === 'accepted' && (
+                    <input
+                      type="text"
+                      required
+                      placeholder="School name *"
+                      value={confSchoolName}
+                      onChange={(e) => setConfSchoolName(e.target.value)}
+                      className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
+                    />
+                  )}
+                  <input
+                    type="text"
+                    placeholder="Note (optional)"
+                    value={confNote}
+                    onChange={(e) => setConfNote(e.target.value)}
+                    className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">
+                    Proof file (stored in private bucket) *
+                  </label>
+                  <input
+                    type="file"
+                    required
+                    onChange={(e) => setConfFile(e.target.files?.[0] ?? null)}
+                    className="text-xs"
+                  />
+                </div>
                 <button
-                  type="button"
+                  type="submit"
                   disabled={busyKey !== null}
-                  onClick={() =>
-                    void runAction(
-                      'confirm-adm',
-                      async () => {
-                        await apiFetch(`/cases/${item.case_code}/school-confirm`, {
-                          method: 'POST',
-                          body: JSON.stringify({ action: 'confirm_admission' }),
-                        });
-                      },
-                      'Admission confirmed.'
-                    )
-                  }
-                  className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
+                  className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
                 >
-                  {busyKey === 'confirm-adm' && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Confirm Admission</span>
+                  {busyKey === 'submit-conf' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>
+                    {item.status === 'accepted' ? 'Submit Admission Proof' : 'Submit Fee Receipt'}
+                  </span>
                 </button>
-              )}
-              {item.status === 'admitted' && (
-                <button
-                  type="button"
-                  disabled={busyKey !== null}
-                  onClick={() =>
-                    void runAction(
-                      'confirm-fees',
-                      async () => {
-                        await apiFetch(`/cases/${item.case_code}/school-confirm`, {
-                          method: 'POST',
-                          body: JSON.stringify({ action: 'confirm_fees' }),
-                        });
-                      },
-                      'Fee receipt confirmed.'
-                    )
-                  }
-                  className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60 transition"
-                >
-                  {busyKey === 'confirm-fees' && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Confirm Fee Receipt</span>
-                </button>
-              )}
-              {(item.status === 'admitted' || item.status === 'fees_paid') && (
-                <button
-                  type="button"
-                  disabled={busyKey !== null}
-                  onClick={() =>
-                    void runAction(
-                      'confirm-complete',
-                      async () => {
-                        await apiFetch(`/cases/${item.case_code}/school-confirm`, {
-                          method: 'POST',
-                          body: JSON.stringify({ action: 'complete' }),
-                        });
-                      },
-                      'Case marked completed.'
-                    )
-                  }
-                  className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] border border-primary text-primary text-sm font-medium hover:bg-soft disabled:opacity-60 transition"
-                >
-                  {busyKey === 'confirm-complete' && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Mark Completed</span>
-                </button>
-              )}
-            </div>
+              </form>
+            )}
+
+            {user?.role === 'admin' && (item.status === 'admitted' || item.status === 'fees_paid') && (
+              <button
+                type="button"
+                disabled={busyKey !== null}
+                onClick={() =>
+                  void runAction(
+                    'confirm-complete',
+                    async () => {
+                      await apiFetch(`/cases/${item.case_code}/school-confirm`, {
+                        method: 'POST',
+                        body: JSON.stringify({ action: 'complete' }),
+                      });
+                    },
+                    'Case marked completed.'
+                  )
+                }
+                className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] border border-primary text-primary text-xs font-medium hover:bg-soft disabled:opacity-60 transition"
+              >
+                {busyKey === 'confirm-complete' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Mark Completed</span>
+              </button>
+            )}
           </section>
         )}
 
@@ -1355,18 +1438,41 @@ export function CaseDetailPage() {
                         {rec.days_present} / {rec.days_open} days
                       </span>
                     </div>
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2">
                       <span className="font-semibold text-sm">{pct.toFixed(0)}%</span>
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium border ${
-                          isLow
-                            ? 'bg-[#FFF3EC] text-[#9A4212] border-[#F6D3BE]'
-                            : 'bg-soft text-primary border-[#A5D3C4]'
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-medium border capitalize ${
+                          rec.status === 'approved'
+                            ? 'bg-soft text-primary border-[#A5D3C4]'
+                            : rec.status === 'rejected'
+                            ? 'bg-[#FDECEC] text-[#8F2424] border-[#F5C2C2]'
+                            : 'bg-[#FFF3EC] text-[#9A4212] border-[#F6D3BE]'
                         }`}
                       >
-                        {isLow && <AlertTriangle className="w-3 h-3 shrink-0" />}
-                        <span>{isLow ? 'Needs follow-up' : 'Good'}</span>
+                        {rec.status}
                       </span>
+                      {rec.status === 'approved' && (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+                            isLow
+                              ? 'bg-[#FFF3EC] text-[#9A4212] border-[#F6D3BE]'
+                              : 'bg-soft text-primary border-[#A5D3C4]'
+                          }`}
+                        >
+                          {isLow && <AlertTriangle className="w-3 h-3 shrink-0" />}
+                          <span>{isLow ? 'Needs follow-up' : 'Good'}</span>
+                        </span>
+                      )}
+                      {rec.proof_url && (
+                        <a
+                          href={rec.proof_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs underline text-primary"
+                        >
+                          Proof
+                        </a>
+                      )}
                     </div>
                   </div>
                   <div className="w-full h-2.5 rounded-full bg-card border border-border overflow-hidden">
@@ -1381,64 +1487,84 @@ export function CaseDetailPage() {
           </ul>
         )}
 
-        {user?.role === 'school' &&
+        {((user?.role === 'supporter' &&
           user.status === 'verified' &&
-          item.linked_school_id === user.id && (
-            <div className="p-4 rounded-2xl border border-border bg-bg space-y-3">
-              <h3 className="text-sm font-bold">Enter Monthly Attendance</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input
-                  type="text"
-                  value={attMonth}
-                  onChange={(e) => setAttMonth(e.target.value)}
-                  placeholder="YYYY-MM"
-                  className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
-                />
-                <input
-                  type="number"
-                  min={1}
-                  max={31}
-                  value={attOpen}
-                  onChange={(e) => setAttOpen(e.target.value)}
-                  placeholder="Days open"
-                  className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  max={31}
-                  value={attPresent}
-                  onChange={(e) => setAttPresent(e.target.value)}
-                  placeholder="Days present"
-                  className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
-                />
-              </div>
-              <button
-                type="button"
-                disabled={busyKey !== null}
-                onClick={() =>
-                  void runAction(
-                    'save-att',
-                    async () => {
-                      await apiFetch(`/cases/${item.case_code}/attendance`, {
-                        method: 'POST',
-                        body: JSON.stringify({
-                          month: attMonth,
-                          days_open: Number(attOpen),
-                          days_present: Number(attPresent),
-                        }),
-                      });
-                    },
-                    'Attendance recorded.'
-                  )
-                }
-                className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
-              >
-                {busyKey === 'save-att' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>{busyKey === 'save-att' ? 'Saving...' : 'Save Attendance'}</span>
-              </button>
+          item.responsible_supporter_id === user.id) ||
+          user?.role === 'admin') && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void runAction(
+                'save-att',
+                async () => {
+                  const fd = new FormData();
+                  fd.append('month', attMonth);
+                  fd.append('days_open', attOpen);
+                  fd.append('days_present', attPresent);
+                  if (attProofFile) fd.append('file', attProofFile);
+                  await apiFetch(`/cases/${item.case_code}/attendance`, {
+                    method: 'POST',
+                    body: fd,
+                  });
+                  setAttProofFile(null);
+                },
+                'Attendance submitted for admin approval.'
+              );
+            }}
+            className="p-4 rounded-2xl border border-border bg-bg space-y-3"
+          >
+            <h3 className="text-sm font-bold">Submit Monthly Attendance (with Proof)</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                type="text"
+                required
+                value={attMonth}
+                onChange={(e) => setAttMonth(e.target.value)}
+                placeholder="YYYY-MM"
+                className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
+              />
+              <input
+                type="number"
+                required
+                min={1}
+                max={31}
+                value={attOpen}
+                onChange={(e) => setAttOpen(e.target.value)}
+                placeholder="Days open"
+                className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
+              />
+              <input
+                type="number"
+                required
+                min={0}
+                max={31}
+                value={attPresent}
+                onChange={(e) => setAttPresent(e.target.value)}
+                placeholder="Days present"
+                className="touch-target px-3 py-2 rounded-[10px] border border-border bg-card text-sm"
+              />
             </div>
-          )}
+            <div>
+              <label className="block text-xs font-medium mb-1">
+                Attendance proof file (private storage) *
+              </label>
+              <input
+                type="file"
+                required
+                onChange={(e) => setAttProofFile(e.target.files?.[0] ?? null)}
+                className="text-xs"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busyKey !== null}
+              className="touch-target inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-60 transition"
+            >
+              {busyKey === 'save-att' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{busyKey === 'save-att' ? 'Submitting...' : 'Submit Attendance'}</span>
+            </button>
+          </form>
+        )}
       </section>
 
       {/* F6: Status Timeline */}
@@ -1471,13 +1597,9 @@ export function CaseDetailPage() {
           user.role === 'supporter' &&
           user.status === 'verified' &&
           item.responsible_supporter_id === user.id;
-        const isLinkedSchool =
-          user.role === 'school' &&
-          user.status === 'verified' &&
-          item.linked_school_id === user.id;
         const canRequestTransfer =
           !hasPendingTransfer &&
-          (user.role === 'admin' || isFamilyOwner || isApprovedSupporter || isLinkedSchool);
+          (user.role === 'admin' || isFamilyOwner || isApprovedSupporter);
         const otherDistricts = (lookups?.districts ?? []).filter((d) => d.code !== item.district);
 
         return (

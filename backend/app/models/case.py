@@ -422,14 +422,26 @@ class AttendanceRecord(Base):
     case_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    school_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    school_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    submitted_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
     month: Mapped[str] = mapped_column(String(7), nullable=False)  # YYYY-MM
     days_open: Mapped[int] = mapped_column(Integer, nullable=False)
     days_present: Mapped[int] = mapped_column(Integer, nullable=False)
     percentage: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
     alert_triggered: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    proof_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="pending", server_default="approved"
+    )  # pending, approved, rejected
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
     )
@@ -439,6 +451,37 @@ class AttendanceRecord(Base):
         CheckConstraint("days_present >= 0", name="ck_attendance_days_present_nonneg"),
         CheckConstraint("days_present <= days_open", name="ck_attendance_present_le_open"),
         UniqueConstraint("case_id", "month", name="uq_attendance_case_month"),
+    )
+
+
+class CaseConfirmation(Base):
+    __tablename__ = "case_confirmations"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    case_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    supporter_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True
+    )
+    confirmation_type: Mapped[str] = mapped_column(
+        String(32), nullable=False
+    )  # admission, fee_receipt
+    school_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    proof_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="pending"
+    )  # pending, approved, rejected
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
     )
 
 
