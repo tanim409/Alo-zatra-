@@ -193,6 +193,14 @@ def reply_case_question(
     return case_service.reply_case_question(db, admin, question_id, req)
 
 
+@router.get("/responsibility/mine", response_model=list[ResponsibilityRequestOut])
+def list_my_responsibility_requests(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return case_service.list_my_responsibility_requests(db, user)
+
+
 @router.get("/admin/responsibility-requests", response_model=list[ResponsibilityRequestOut])
 def list_responsibility_requests(
     status: str | None = Query(default="pending"),

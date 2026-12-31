@@ -5,7 +5,6 @@ import {
   Bell,
   Briefcase,
   CheckCircle2,
-  ClipboardList,
   Clock,
   FilePlus2,
   FolderKanban,
@@ -20,7 +19,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
-import type { CaseItem, ChildReport, NotificationItem } from '../types';
+import type { CaseItem, ChildReport, NotificationItem, ResponsibilityRequest } from '../types';
 
 type TabKey = 'overview' | 'cases' | 'apply' | 'work' | 'notifications';
 
@@ -137,10 +136,15 @@ export function DashboardPage() {
   // Real API state
   const [allCases, setAllCases] = useState<CaseItem[]>([]);
   const [myCases, setMyCases] = useState<CaseItem[]>([]);
+  const [myRequests, setMyRequests] = useState<ResponsibilityRequest[]>([]);
   const [queue, setQueue] = useState<CaseItem[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Supporter Overview search & district filter
+  const [supSearch, setSupSearch] = useState('');
+  const [supDistrict, setSupDistrict] = useState('');
 
   // Cases search/filter
   const [searchQuery, setSearchQuery] = useState('');
@@ -166,19 +170,26 @@ export function DashboardPage() {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const [pub, mine, notifs] = await Promise.all([
-        apiFetch<CaseItem[]>('/cases'),
+      const [mine, notifs] = await Promise.all([
         apiFetch<CaseItem[]>('/cases/mine'),
         apiFetch<NotificationItem[]>('/notifications'),
       ]);
-      setAllCases(pub);
       setMyCases(mine);
       setNotifications(notifs);
 
-      if (
-        user.role === 'admin' ||
-        (user.role === 'supporter' && user.status === 'verified')
-      ) {
+      if (user.role === 'supporter') {
+        const [pub, reqs] = await Promise.all([
+          apiFetch<CaseItem[]>('/cases'),
+          apiFetch<ResponsibilityRequest[]>('/responsibility/mine').catch(() => []),
+        ]);
+        setAllCases(pub);
+        setMyRequests(reqs);
+      } else {
+        setAllCases(mine);
+        setMyRequests([]);
+      }
+
+      if (user.role === 'supporter' && user.status === 'verified') {
         const q = await apiFetch<CaseItem[]>('/cases/queue').catch(() => []);
         setQueue(q);
       } else {
@@ -216,85 +227,31 @@ export function DashboardPage() {
     });
   }, [allCases, searchQuery, statusFilter]);
 
-  const needsActionList = useMemo(() => {
-    if (!user) return [];
-    const nextStepFor = (c: CaseItem): string => {
-      switch (c.status) {
-        case 'submitted':
-          return user.role === 'family'
-            ? lang === 'bn'
-              ? 'যাচাইয়ের অপেক্ষায় আছে'
-              : 'Waiting for school or NGO verification'
-            : lang === 'bn'
-            ? 'যাচাই প্রয়োজন'
-            : 'Needs verification review';
-        case 'verified':
-          return user.role === 'supporter'
-            ? lang === 'bn'
-              ? 'সহায়তা বা দায়িত্ব গ্রহণের জন্য প্রস্তুত'
-              : 'Ready for item pledge or responsibility request'
-            : lang === 'bn'
-            ? 'সহায়তাকারীর অপেক্ষায় আছে'
-            : 'Verified and waiting for a supporter';
-        case 'accepted':
-          return user.role === 'supporter'
-            ? lang === 'bn'
-              ? 'ভর্তির প্রমাণ জমা দিন'
-              : 'Submit school name & admission proof'
-            : lang === 'bn'
-            ? 'স্কুল ভর্তির প্রক্রিয়া চলছে'
-            : 'Awaiting admission proof & admin approval';
-        case 'admitted':
-          return user.role === 'supporter'
-            ? lang === 'bn'
-              ? 'ফি রসিদ ও মাসিক উপস্থিতি জমা দিন'
-              : 'Submit fee receipt or monthly attendance proof'
-            : lang === 'bn'
-            ? 'ভর্তি সম্পন্ন — মাসিক উপস্থিতি চলমান'
-            : 'Admitted — monthly attendance tracking active';
-        case 'fees_paid':
-          return user.role === 'supporter'
-            ? lang === 'bn'
-              ? 'মাসিক উপস্থিতি জমা দিন'
-              : 'Submit monthly attendance with proof'
-            : lang === 'bn'
-            ? 'ফি পরিশোধিত — উপস্থিতি চলমান'
-            : 'Fees paid — attendance tracking active';
-        default:
-          return lang === 'bn' ? 'বিস্তারিত দেখুন' : 'View case details';
-      }
-    };
+  const myCaseIds = useMemo(() => new Set(myCases.map((c) => c.id)), [myCases]);
 
-    const rawSource =
-      user.role === 'family'
-        ? myCases
-        : user.role === 'supporter'
-        ? [...queue, ...myCases, ...allCases.filter((c) => c.status === 'verified')]
-        : [...queue, ...myCases];
-
-    const seen = new Set<string>();
-    const unique: { caseItem: CaseItem; nextLine: string }[] = [];
-    for (const c of rawSource) {
-      if (seen.has(c.id)) continue;
-      if (['completed', 'rejected', 'withdrawn'].includes(c.status)) continue;
-      seen.add(c.id);
-      unique.push({ caseItem: c, nextLine: nextStepFor(c) });
-      if (unique.length >= 5) break;
-    }
-    return unique;
-  }, [user, myCases, queue, allCases, lang]);
-
-  const activeCases = useMemo(
-    () =>
-      allCases.filter((c) => !['rejected', 'withdrawn', 'completed'].includes(c.status)),
-    [allCases]
-  );
+  const supporterNeedingSupport = useMemo(() => {
+    const q = supSearch.trim().toLowerCase();
+    return allCases.filter((c) => {
+      if (c.status !== 'verified') return false;
+      if (c.responsible_supporter_id || c.responsibility_status === 'approved') return false;
+      if (myCaseIds.has(c.id)) return false;
+      if (supDistrict && c.district !== supDistrict) return false;
+      if (!q) return true;
+      return (
+        c.case_code.toLowerCase().includes(q) ||
+        c.district.toLowerCase().includes(q) ||
+        c.target_class.toLowerCase().includes(q) ||
+        c.primary_barrier.toLowerCase().includes(q)
+      );
+    });
+  }, [allCases, myCaseIds, supSearch, supDistrict]);
 
   const recentActivity = useMemo(() => {
-    const items: { id: string; title: string; meta: string; time: string }[] = [];
-    for (const n of notifications.slice(0, 4)) {
+    const items: { id: string; key: string; title: string; meta: string; time: string }[] = [];
+    for (const n of notifications.slice(0, 6)) {
       items.push({
         id: `n-${n.id}`,
+        key: `notif-${n.title}-${n.message}`,
         title: n.title,
         meta: n.message,
         time: n.created_at,
@@ -304,14 +261,21 @@ export function DashboardPage() {
       for (const ev of c.status_events ?? []) {
         items.push({
           id: `e-${ev.id}`,
+          key: `ev-${c.case_code}-${ev.to_status}`,
           title: `${c.case_code}: ${ev.to_status}`,
           meta: ev.note || ev.actor_role,
           time: ev.created_at,
         });
       }
     }
+    const seenKeys = new Set<string>();
     return items
       .sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime())
+      .filter((item) => {
+        if (seenKeys.has(item.key)) return false;
+        seenKeys.add(item.key);
+        return true;
+      })
       .slice(0, 6);
   }, [notifications, myCases]);
 
@@ -484,9 +448,175 @@ export function DashboardPage() {
           <>
             {loading ? (
               <DashboardSkeleton />
+            ) : user.role === 'supporter' ? (
+              <div className="space-y-6">
+                {/* 1. Welcome row (Supporter — no Apply card, no generic stat cards) */}
+                <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h1 className="text-2xl font-bold">
+                        {lang === 'bn'
+                          ? `স্বাগতম, ${user.full_name}`
+                          : `Welcome, ${user.full_name}`}
+                      </h1>
+                      <span className="px-3 py-1 rounded-full text-xs font-semibold bg-soft text-primary">
+                        {roleLabels[user.role]}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted">
+                      Status: <strong className="text-text">{user.status}</strong>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={primaryAction.onClick}
+                    className="touch-target inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover transition shrink-0"
+                  >
+                    <span>{primaryAction.label}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </section>
+
+                {/* 2. Children who need support (verified, no supporter yet) with search & district filter */}
+                <section className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-lg font-bold">
+                        {lang === 'bn' ? 'সহায়তা প্রয়োজন এমন শিশু' : 'Children who need support'}
+                      </h2>
+                      <p className="text-xs text-muted">
+                        {lang === 'bn'
+                          ? 'যাচাইকৃত কেস যাদের এখনো কোনো দায়িত্বপ্রাপ্ত সহায়তাকারী নেই'
+                          : 'Verified cases waiting for a responsible supporter'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
+                    <input
+                      type="search"
+                      value={supSearch}
+                      onChange={(e) => setSupSearch(e.target.value)}
+                      placeholder={
+                        lang === 'bn'
+                          ? 'কেস কোড, শ্রেণি বা বাধা খুঁজুন...'
+                          : 'Search by case code, class, barrier...'
+                      }
+                      className="touch-target px-3.5 py-2 rounded-[10px] border border-border bg-bg text-sm"
+                    />
+                    <select
+                      value={supDistrict}
+                      onChange={(e) => setSupDistrict(e.target.value)}
+                      className="touch-target px-3.5 py-2 rounded-[10px] border border-border bg-bg text-sm"
+                    >
+                      <option value="">{lang === 'bn' ? 'সব জেলা' : 'All districts'}</option>
+                      {lookups?.districts.map((d) => (
+                        <option key={d.code} value={d.code}>
+                          {lang === 'bn' ? d.name_bn : d.name_en}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {supporterNeedingSupport.length === 0 ? (
+                    <FriendlyEmpty
+                      message={
+                        lang === 'bn'
+                          ? 'এই ফিল্টারে কোনো যাচাইকৃত কেস পাওয়া যায়নি।'
+                          : 'No verified cases waiting for support match your filter.'
+                      }
+                      buttonLabel={lang === 'bn' ? 'ফিল্টার মুছুন' : 'Clear filters'}
+                      onAction={() => {
+                        setSupSearch('');
+                        setSupDistrict('');
+                      }}
+                    />
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                      {supporterNeedingSupport.map((c) => (
+                        <DashboardCaseCard key={c.id} item={c} />
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                {/* 3. My children + My request status */}
+                <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  <div className="lg:col-span-2 space-y-4">
+                    <h2 className="text-lg font-bold">
+                      {lang === 'bn' ? 'আমার দায়িত্বপ্রাপ্ত শিশু' : 'My children'}
+                    </h2>
+                    {myCases.length === 0 ? (
+                      <FriendlyEmpty
+                        message={
+                          lang === 'bn'
+                            ? 'আপনি এখনো কোনো শিশুর দায়িত্ব নেননি।'
+                            : 'You have not taken responsibility for a child yet.'
+                        }
+                        buttonLabel={lang === 'bn' ? 'কেস দেখুন' : 'Browse cases'}
+                        onAction={() => selectTab('cases')}
+                      />
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {myCases.map((c) => (
+                          <DashboardCaseCard key={c.id} item={c} />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4 h-fit">
+                    <h2 className="text-lg font-bold">
+                      {lang === 'bn' ? 'আমার আবেদনের অবস্থা' : 'My request status'}
+                    </h2>
+                    {myRequests.length === 0 ? (
+                      <p className="text-sm text-muted">
+                        {lang === 'bn'
+                          ? 'এখনো কোনো দায়িত্বের আবেদন করা হয়নি।'
+                          : 'No responsibility requests submitted yet.'}
+                      </p>
+                    ) : (
+                      <ul className="space-y-3">
+                        {myRequests.map((req) => (
+                          <li
+                            key={req.id}
+                            className="p-3.5 rounded-xl border border-border bg-bg space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <Link
+                                to={`/cases/${req.case_code || ''}`}
+                                className="font-mono text-sm font-semibold text-primary underline"
+                              >
+                                {req.case_code || req.case_id}
+                              </Link>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${
+                                  req.status === 'approved'
+                                    ? 'bg-soft text-primary'
+                                    : req.status === 'rejected'
+                                    ? 'bg-[#FDECEC] text-[#8F2424]'
+                                    : 'bg-[#FFF5EB] text-[#9A4B16]'
+                                }`}
+                              >
+                                {req.status}
+                              </span>
+                            </div>
+                            <p className="text-xs text-muted">
+                              {req.support_type} • {req.duration_months} mo
+                            </p>
+                            {req.decision_reason && (
+                              <p className="text-xs text-muted">{req.decision_reason}</p>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </section>
+              </div>
             ) : (
               <div className="space-y-6">
-                {/* 0. Two big action cards first */}
+                {/* Family: 1. Apply and Report cards first */}
                 <section className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   <button
                     type="button"
@@ -535,7 +665,7 @@ export function DashboardPage() {
                   </button>
                 </section>
 
-                {/* 1. Welcome row */}
+                {/* 2. Welcome row (Family — no generic stat cards) */}
                 <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -562,93 +692,35 @@ export function DashboardPage() {
                   </button>
                 </section>
 
-                {/* 2. Four stat cards using real API data */}
-                <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                  <div className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
-                    <FolderKanban className="w-5 h-5 text-accent mb-3" />
-                    <p className="text-3xl font-bold text-text">{allCases.length}</p>
-                    <p className="text-xs text-muted mt-1">
-                      {lang === 'bn' ? 'দৃশ্যমান কেস' : 'Visible cases'}
-                    </p>
-                  </div>
-                  <div className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
-                    <Briefcase className="w-5 h-5 text-accent mb-3" />
-                    <p className="text-3xl font-bold text-text">{myCases.length}</p>
-                    <p className="text-xs text-muted mt-1">
-                      {lang === 'bn' ? 'আমার কেস' : 'My cases'}
-                    </p>
-                  </div>
-                  <div className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
-                    <ClipboardList className="w-5 h-5 text-accent mb-3" />
-                    <p className="text-3xl font-bold text-text">
-                      {user.role === 'family'
-                        ? myCases.filter((c) => c.status === 'submitted').length
-                        : queue.length}
-                    </p>
-                    <p className="text-xs text-muted mt-1">
-                      {user.role === 'family'
-                        ? lang === 'bn'
-                          ? 'যাচাইয়ের অপেক্ষায়'
-                          : 'Awaiting review'
-                        : lang === 'bn'
-                        ? 'যাচাই তালিকা'
-                        : 'In review queue'}
-                    </p>
-                  </div>
-                  <div className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
-                    <Bell className="w-5 h-5 text-accent mb-3" />
-                    <p className="text-3xl font-bold text-text">{unreadCount}</p>
-                    <p className="text-xs text-muted mt-1">
-                      {lang === 'bn' ? 'অপঠিত নোটিফিকেশন' : 'Unread alerts'}
-                    </p>
-                  </div>
-                </section>
-
-                {/* 3. Two columns: Left wide (Needs your action) + Right narrow (Recent activity) */}
+                {/* 3. Only my own applications + Recent activity */}
                 <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  <div className="lg:col-span-2 p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+                  <div className="lg:col-span-2 space-y-4">
                     <h2 className="text-lg font-bold">
-                      {lang === 'bn' ? 'আপনার পদক্ষেপ প্রয়োজন' : 'Needs your action'}
+                      {lang === 'bn' ? 'আমার আবেদনসমূহ' : 'My applications'}
                     </h2>
-                    {needsActionList.length === 0 ? (
+                    {myCases.length === 0 ? (
                       <FriendlyEmpty
                         message={
                           lang === 'bn'
-                            ? 'এই মুহূর্তে আপনার কোনো অপেক্ষমাণ কাজ নেই।'
-                            : 'You are all caught up — no pending items right now.'
+                            ? 'আপনি এখনো কোনো শিশুর জন্য আবেদন করেননি।'
+                            : 'You have not submitted any applications yet.'
                         }
-                        buttonLabel={lang === 'bn' ? 'সকল কেস দেখুন' : 'Explore cases'}
-                        onAction={() => selectTab('cases')}
+                        buttonLabel={lang === 'bn' ? 'আবেদন করুন' : 'Apply for a child'}
+                        onAction={() => {
+                          setApplyMode('apply');
+                          selectTab('apply');
+                        }}
                       />
                     ) : (
-                      <ul className="space-y-3">
-                        {needsActionList.map(({ caseItem, nextLine }) => (
-                          <li
-                            key={caseItem.id}
-                            className="p-4 rounded-2xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-primary/40 transition"
-                          >
-                            <div className="space-y-1">
-                              <div className="flex items-center gap-2.5">
-                                <span className="font-mono text-sm font-semibold text-primary">
-                                  {caseItem.case_code}
-                                </span>
-                                <StatusBadge status={caseItem.status} />
-                              </div>
-                              <p className="text-xs text-muted">{nextLine}</p>
-                            </div>
-                            <Link
-                              to={`/cases/${caseItem.case_code}`}
-                              className="touch-target inline-flex items-center justify-center px-4 py-2 rounded-[10px] border border-primary text-primary text-xs font-medium hover:bg-soft transition shrink-0"
-                            >
-                              {lang === 'bn' ? 'খুলুন' : 'Open'}
-                            </Link>
-                          </li>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {myCases.map((c) => (
+                          <DashboardCaseCard key={c.id} item={c} />
                         ))}
-                      </ul>
+                      </div>
                     )}
                   </div>
 
-                  <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+                  <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4 h-fit">
                     <h2 className="text-lg font-bold">
                       {lang === 'bn' ? 'সাম্প্রতিক কার্যক্রম' : 'Recent activity'}
                     </h2>
@@ -673,39 +745,6 @@ export function DashboardPage() {
                       </ol>
                     )}
                   </div>
-                </section>
-
-                {/* 4. Case cards in a grid with status badge and funding progress bar */}
-                <section className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-bold">
-                      {lang === 'bn' ? 'সাম্প্রতিক কেস' : 'Active cases'}
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => selectTab('cases')}
-                      className="text-sm font-medium text-primary underline"
-                    >
-                      {t.viewAllCases}
-                    </button>
-                  </div>
-                  {activeCases.length === 0 ? (
-                    <FriendlyEmpty
-                      message={
-                        lang === 'bn'
-                          ? 'এখনো কোনো সক্রিয় কেস নেই।'
-                          : 'No active cases available yet.'
-                      }
-                      buttonLabel={lang === 'bn' ? 'আবেদন করুন' : 'Apply for a child'}
-                      onAction={() => selectTab('apply')}
-                    />
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                      {activeCases.slice(0, 6).map((c) => (
-                        <DashboardCaseCard key={c.id} item={c} />
-                      ))}
-                    </div>
-                  )}
                 </section>
               </div>
             )}

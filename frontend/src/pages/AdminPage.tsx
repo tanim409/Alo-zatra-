@@ -25,7 +25,8 @@ type AdminTab =
   | 'reports'
   | 'transfers'
   | 'users'
-  | 'audit';
+  | 'audit'
+  | 'cases';
 
 export function AdminConsole() {
   const { lang, districtLabel } = useApp();
@@ -43,6 +44,7 @@ export function AdminConsole() {
   const [transfers, setTransfers] = useState<CaseTransfer[]>([]);
   const [confirmations, setConfirmations] = useState<CaseConfirmation[]>([]);
   const [pendingAttendance, setPendingAttendance] = useState<AttendanceRecord[]>([]);
+  const [allCases, setAllCases] = useState<CaseItem[]>([]);
 
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [respReasons, setRespReasons] = useState<Record<string, string>>({});
@@ -63,7 +65,7 @@ export function AdminConsole() {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const [q, unc, rr, us, logs, reps, qs, trs, confs, atts] = await Promise.all([
+      const [q, unc, rr, us, logs, reps, qs, trs, confs, atts, casesList] = await Promise.all([
         apiFetch<CaseItem[]>('/cases/queue'),
         apiFetch<CaseItem[]>('/admin/unclaimed-cases'),
         apiFetch<ResponsibilityRequest[]>('/admin/responsibility-requests?status=pending'),
@@ -74,6 +76,7 @@ export function AdminConsole() {
         apiFetch<CaseTransfer[]>('/admin/transfers'),
         apiFetch<CaseConfirmation[]>('/admin/confirmations'),
         apiFetch<AttendanceRecord[]>('/admin/attendance'),
+        apiFetch<CaseItem[]>('/cases'),
       ]);
       setQueue(q);
       setUnclaimed(unc);
@@ -85,6 +88,7 @@ export function AdminConsole() {
       setTransfers(trs);
       setConfirmations(confs);
       setPendingAttendance(atts);
+      setAllCases(casesList);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin console');
     } finally {
@@ -133,6 +137,7 @@ export function AdminConsole() {
     { key: 'reports', label: 'Reports', count: openReportsCount },
     { key: 'transfers', label: 'Transfers', count: pendingTransfersCount },
     { key: 'users', label: 'Users', count: pendingUsersCount },
+    { key: 'cases', label: 'All cases', count: allCases.length },
     { key: 'audit', label: 'Audit log', count: auditLogs.length },
   ];
 
@@ -911,6 +916,22 @@ export function AdminConsole() {
               </div>
             ))}
           </div>
+        </section>
+      )}
+
+      {/* 8. All cases */}
+      {!loading && tab === 'cases' && (
+        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+          <h2 className="text-xl font-bold">All Cases ({allCases.length})</h2>
+          {allCases.length === 0 ? (
+            <EmptyState message="No cases found." />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {allCases.map((c) => (
+                <CaseCard key={c.id} item={c} />
+              ))}
+            </div>
+          )}
         </section>
       )}
 

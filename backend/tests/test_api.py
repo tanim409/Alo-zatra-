@@ -483,7 +483,7 @@ def test_supporter_request_admin_sees_approves_supporter_sees_private_details(
     ).json()
     assert any(r["id"] == req_id and r["full_name"] == "Alo Supporter" for r in admin_queue)
 
-    # Admin approves it
+    # Admin approves it (and second approve is idempotent — no duplicate accepted events)
     app_resp = client.post(
         f"/admin/responsibility-requests/{req_id}/review",
         json={"decision": "approve", "note": "Approved"},
@@ -492,8 +492,21 @@ def test_supporter_request_admin_sees_approves_supporter_sees_private_details(
     assert app_resp.status_code == 200
     assert app_resp.json()["status"] == "approved"
 
+    app_resp_2 = client.post(
+        f"/admin/responsibility-requests/{req_id}/review",
+        json={"decision": "approve", "note": "Approved"},
+        headers=admin_headers,
+    )
+    assert app_resp_2.status_code == 200
+    assert app_resp_2.json()["status"] == "approved"
+
+    # Supporter sees request in /responsibility/mine and no duplicate accepted events
+    my_reqs = client.get("/responsibility/mine", headers=supporter_headers).json()
+    assert any(r["id"] == req_id and r["status"] == "approved" for r in my_reqs)
+
     # Supporter can now see private details
     after = client.get(f"/cases/{case_code}", headers=supporter_headers).json()
+    assert len([e for e in after["status_events"] if e["to_status"] == "accepted"]) == 1
     assert after["visibility_level"] == "approved_identity"
     assert after["child_name"] == "Nadia Akter"
     assert after["guardian_phone"] == "+8801711000222"

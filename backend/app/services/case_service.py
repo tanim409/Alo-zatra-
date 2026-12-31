@@ -640,6 +640,15 @@ def _enrich_resp_req(db: Session, rr: ResponsibilityRequest) -> dict:
     }
 
 
+def list_my_responsibility_requests(db: Session, user: User) -> list[dict]:
+    stmt = (
+        select(ResponsibilityRequest)
+        .where(ResponsibilityRequest.supporter_id == user.id)
+        .order_by(ResponsibilityRequest.created_at.desc())
+    )
+    return [_enrich_resp_req(db, rr) for rr in db.scalars(stmt).all()]
+
+
 def list_responsibility_requests(db: Session, status_filter: str | None = "pending") -> list[dict]:
     stmt = select(ResponsibilityRequest).order_by(ResponsibilityRequest.created_at.desc())
     if status_filter:
@@ -654,6 +663,10 @@ def review_responsibility(
     if not rr:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
     if rr.status != "pending":
+        if (rr.status == "approved" and req.decision == "approve") or (
+            rr.status == "rejected" and req.decision == "reject"
+        ):
+            return _enrich_resp_req(db, rr)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Request has already been reviewed",
@@ -678,13 +691,14 @@ def review_responsibility(
         case.responsibility_status = "approved"
         if req.linked_school_id:
             case.linked_school_id = req.linked_school_id
-        _transition_status(
-            db,
-            case,
-            "accepted",
-            admin,
-            req.note or "Supporter responsibility approved",
-        )
+        if case.status != "accepted":
+            _transition_status(
+                db,
+                case,
+                "accepted",
+                admin,
+                req.note or "Supporter responsibility approved",
+            )
         # Reject other pending requests for this case
         others = db.scalars(
             select(ResponsibilityRequest).where(
