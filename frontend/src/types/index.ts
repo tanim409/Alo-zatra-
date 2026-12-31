@@ -267,6 +267,7 @@ export interface ResponsibilityRequest {
   privacy_consent?: boolean;
   note?: string | null;
   decision_reason?: string | null;
+  reviewed_at?: string | null;
   created_at: string;
 }
 
@@ -277,6 +278,7 @@ export interface CaseQuestion {
   supporter_id: string;
   supporter_name?: string | null;
   message: string;
+  admin_seen_at?: string | null;
   admin_reply?: string | null;
   replied_at?: string | null;
   created_at: string;

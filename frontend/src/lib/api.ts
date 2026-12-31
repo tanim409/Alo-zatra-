@@ -37,14 +37,22 @@ export async function apiFetch<T>(
     headers.set('Content-Type', 'application/json');
   }
 
+  const controller = new AbortController();
+  const timeoutId = options.signal ? null : window.setTimeout(() => controller.abort(), 30000);
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
       ...options,
       headers,
+      signal: options.signal ?? controller.signal,
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiError(0, 'Server took too long to respond. Please try again.');
+    }
     throw new ApiError(0, 'Unable to reach the server. Please check your connection.');
+  } finally {
+    if (timeoutId !== null) window.clearTimeout(timeoutId);
   }
 
   if (!response.ok) {

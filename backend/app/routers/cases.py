@@ -213,6 +213,24 @@ def reply_case_question(
     return case_service.reply_case_question(db, admin, question_id, req)
 
 
+@router.post("/admin/questions/{question_id}/seen", response_model=CaseQuestionOut)
+def mark_question_seen(
+    question_id: uuid.UUID,
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return case_service.mark_question_seen(db, question_id)
+
+
+@router.post("/admin/cases/{case_code}/questions/seen", response_model=list[CaseQuestionOut])
+def mark_case_questions_seen(
+    case_code: str,
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return case_service.mark_case_questions_seen(db, case_code)
+
+
 @router.get("/responsibility/mine", response_model=list[ResponsibilityRequestOut])
 def list_my_responsibility_requests(
     user: User = Depends(get_current_user),

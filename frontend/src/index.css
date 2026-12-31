@@ -54,3 +54,24 @@ button:not(:disabled),
 button:active:not(:disabled) {
   transform: scale(0.98);
 }
+
+@keyframes toast-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.toast-slide-in {
+  animation: toast-slide-in-right 260ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-slide-in {
+    animation: none;
+  }
+}

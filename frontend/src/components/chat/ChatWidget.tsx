@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
@@ -99,8 +100,6 @@ export function ChatWidget() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  if (!user) return null;
-
   const suggestionsByRole: Record<
     string,
     { bn: string; en: string; icon: ReactNode }[]
@@ -158,7 +157,7 @@ export function ChatWidget() {
     ],
   };
 
-  const suggestions = suggestionsByRole[user.role] || suggestionsByRole.family;
+  const activeSuggestions = suggestionsByRole[user?.role || 'family'] || suggestionsByRole.family;
 
   const speakText = (text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -260,7 +259,7 @@ export function ChatWidget() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label={isBn ? 'শিক্ষাসেতু সহায়ক খুলুন' : 'Open ShikkhaSetu Helper'}
+          aria-label={isBn ? 'আলো যাত্রা সহায়ক খুলুন' : 'Open Alo Zatra Helper'}
           className="fixed bottom-20 md:bottom-6 right-5 z-40 touch-target inline-flex items-center gap-2 px-4 py-3 rounded-full bg-primary text-white shadow-lg hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition font-['Hind_Siliguri',sans-serif]"
         >
           <MessageCircle className="w-5 h-5" />
@@ -274,14 +273,14 @@ export function ChatWidget() {
         <section
           role="dialog"
           aria-modal="true"
-          aria-label={isBn ? 'শিক্ষাসেতু সহায়ক' : 'ShikkhaSetu Helper'}
+          aria-label={isBn ? 'আলো যাত্রা সহায়ক' : 'Alo Zatra Helper'}
           className={`fixed inset-0 sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[400px] sm:h-[600px] sm:rounded-2xl border shadow-2xl z-50 flex flex-col overflow-hidden font-['Hind_Siliguri',sans-serif] ${surfaceClass}`}
         >
           {/* Header */}
           <div className="px-4 py-3.5 border-b border-border bg-primary text-white flex items-start justify-between gap-3">
             <div className="space-y-0.5">
               <h2 className="font-bold text-[17px] leading-snug">
-                {isBn ? 'শিক্ষাসেতু সহায়ক' : 'ShikkhaSetu Helper'}
+                {isBn ? 'আলো যাত্রা সহায়ক' : 'Alo Zatra Helper'}
               </h2>
               <p className="text-[14px] leading-snug text-white/95">
                 {isBn
@@ -311,7 +310,35 @@ export function ChatWidget() {
 
           {/* Message area (welcome bubble + stacked suggestions + messages) */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-bg">
-            {loadingHistory ? (
+            {!user ? (
+              <div className="space-y-4 py-4">
+                <div
+                  className={`max-w-[90%] px-4 py-3 rounded-2xl rounded-bl-sm border ${
+                    largeText ? 'text-[18px]' : 'text-[16px]'
+                  } leading-[1.7] ${
+                    highContrast
+                      ? 'bg-neutral-900 text-white border-white'
+                      : 'bg-card text-[#17201D] border-border shadow-[0_1px_2px_rgba(23,32,29,0.05)]'
+                  }`}
+                >
+                  <p>{welcomeText}</p>
+                </div>
+                <div className="p-4 rounded-2xl border border-primary/30 bg-soft/60 text-center space-y-3">
+                  <p className="text-[15px] font-medium text-[#17201D]">
+                    {isBn
+                      ? 'সহায়ক ব্যবহার করতে অনুগ্রহ করে লগইন করুন।'
+                      : 'Please log in to use the assistant.'}
+                  </p>
+                  <Link
+                    to="/login"
+                    onClick={() => setOpen(false)}
+                    className="touch-target inline-flex items-center justify-center w-full px-4 py-2.5 rounded-[10px] bg-primary text-white text-sm font-semibold hover:bg-primary-hover transition"
+                  >
+                    {isBn ? 'লগইন করুন' : 'Log in'}
+                  </Link>
+                </div>
+              </div>
+            ) : loadingHistory ? (
               <div className="flex items-center gap-2 text-[14px] text-[#2A3531] py-4">
                 <Loader2 className="w-4 h-4 animate-spin" />
                 <span>{isBn ? 'লোড হচ্ছে...' : 'Loading...'}</span>
@@ -346,7 +373,7 @@ export function ChatWidget() {
 
                     {/* Full-width stacked suggestion buttons with icons inside message area */}
                     <div className="space-y-2 pt-1">
-                      {suggestions.map((s, idx) => {
+                      {activeSuggestions.map((s, idx) => {
                         const label = isBn ? s.bn : s.en;
                         return (
                           <button
@@ -459,7 +486,8 @@ export function ChatWidget() {
             <div ref={listEndRef} />
           </div>
 
-          {/* Input */}
+          {/* Input (only when logged in) */}
+          {user && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -488,6 +516,7 @@ export function ChatWidget() {
               <Send className="w-4 h-4" />
             </button>
           </form>
+          )}
         </section>
       )}
     </>

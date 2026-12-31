@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, LoadingState } from '../components/StateViews';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
+import { formatDhakaDateTime } from '../lib/date';
 import { formatRefCode, getCaseDisplayLabel } from '../lib/caseLabel';
 import type {
   AttendanceRecord,
@@ -127,9 +128,16 @@ export function AdminConsole() {
     const onFocus = () => void loadAdminData(true);
     window.addEventListener('focus', onFocus);
     const timer = window.setInterval(() => void loadAdminData(true), 60000);
+    // Refresh messages every 10 seconds
+    const msgTimer = window.setInterval(() => {
+      apiFetch<CaseQuestion[]>('/admin/questions')
+        .then((qs) => setQuestions(qs))
+        .catch(() => undefined);
+    }, 10000);
     return () => {
       window.removeEventListener('focus', onFocus);
       window.clearInterval(timer);
+      window.clearInterval(msgTimer);
     };
   }, [user?.id]);
 
@@ -147,7 +155,7 @@ export function AdminConsole() {
     }
   };
 
-  const unrepliedQuestionsCount = questions.filter((q) => !q.admin_reply).length;
+  const unreadMessagesCount = questions.filter((q) => !q.admin_seen_at || !q.admin_reply).length;
   const openReportsCount = reports.filter((r) => r.status === 'open' || r.status === 'assigned').length;
   const pendingTransfersCount = transfers.filter((t) => t.status === 'pending').length;
   const pendingUsersCount = users.filter((u) => u.status === 'pending').length;
@@ -159,7 +167,7 @@ export function AdminConsole() {
       label: 'Verification',
       count: queue.length + confirmations.length + pendingAttendance.length,
     },
-    { key: 'questions', label: 'Questions', count: unrepliedQuestionsCount },
+    { key: 'questions', label: 'Messages', count: unreadMessagesCount },
     { key: 'reports', label: 'Reports', count: openReportsCount },
     { key: 'transfers', label: 'Transfers', count: pendingTransfersCount },
     { key: 'users', label: 'Users', count: pendingUsersCount },
@@ -276,6 +284,10 @@ export function AdminConsole() {
                     </p>
                     <p>
                       <strong>Privacy consent:</strong> {rr.privacy_consent ? 'Yes' : 'No'}
+                    </p>
+                    <p>
+                      <strong>{lang === 'bn' ? 'জমার সময়:' : 'Submitted:'}</strong>{' '}
+                      {formatDhakaDateTime(rr.created_at, lang)}
                     </p>
                   </div>
                   {rr.note && (
@@ -680,62 +692,130 @@ export function AdminConsole() {
         </div>
       )}
 
-      {/* 3. Questions */}
+      {/* 3. Messages (Supporter-to-Admin) */}
       {!loading && tab === 'questions' && (
         <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
-          <h2 className="text-xl font-bold">Supporter Questions</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-bold">
+              {lang === 'bn' ? 'বার্তা (সহায়তাকারী)' : 'Messages'}
+            </h2>
+            <span className="px-2.5 py-1 rounded-full bg-soft text-primary text-xs font-semibold">
+              {lang === 'bn' ? `অপঠিত / বাকি: ${unreadMessagesCount}` : `Unread / pending: ${unreadMessagesCount}`}
+            </span>
+          </div>
           {questions.length === 0 ? (
-            <EmptyState message="No questions asked yet." />
+            <EmptyState message={lang === 'bn' ? 'এখনো কোনো বার্তা নেই।' : 'No messages yet.'} />
           ) : (
             <div className="space-y-3">
-              {questions.map((q) => (
-                <div key={q.id} className="p-4 rounded-xl border border-border bg-bg space-y-2 text-sm">
-                  <div className="flex items-center justify-between text-xs text-muted">
-                    <span>
-                      <strong>{q.supporter_name || 'Supporter'}</strong> on{' '}
-                      <Link
-                        to={`/cases/${q.case_code}`}
-                        className="font-mono font-bold text-primary underline"
-                      >
-                        {q.case_code || 'Case'}
-                      </Link>
-                    </span>
-                    <span>{new Date(q.created_at).toLocaleDateString()}</span>
-                  </div>
-                  <p className="font-medium">Q: {q.message}</p>
-                  {q.admin_reply ? (
-                    <p className="text-xs text-primary font-medium">Replied: {q.admin_reply}</p>
-                  ) : (
-                    <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                      <input
-                        type="text"
-                        placeholder="Write a reply to the supporter..."
-                        value={replyDrafts[q.id] ?? ''}
-                        onChange={(e) =>
-                          setReplyDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
-                        }
-                        className="touch-target flex-1 px-3 py-1.5 rounded-[10px] border border-border bg-card text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void runAdminAction(async () => {
-                            const reply = (replyDrafts[q.id] || '').trim();
-                            await apiFetch(`/admin/questions/${q.id}/reply`, {
-                              method: 'POST',
-                              body: JSON.stringify({ reply }),
-                            });
-                            setReplyDrafts((prev) => ({ ...prev, [q.id]: '' }));
-                          }, 'Reply sent to supporter.')
-                        }
-                        className="touch-target px-4 py-1.5 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
-                      >
-                        Send Reply
-                      </button>
+              {questions.map((q) => {
+                const statusLabel = q.admin_reply
+                  ? lang === 'bn'
+                    ? 'উত্তর দেওয়া হয়েছে'
+                    : 'Replied'
+                  : q.admin_seen_at
+                  ? lang === 'bn'
+                    ? 'দেখা হয়েছে'
+                    : 'Seen'
+                  : lang === 'bn'
+                  ? 'পাঠানো হয়েছে'
+                  : 'Sent';
+                return (
+                  <div key={q.id} className="p-4 rounded-xl border border-border bg-bg space-y-2 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <strong className="text-text">{q.supporter_name || 'Supporter'}</strong>
+                        <span>•</span>
+                        <Link
+                          to={`/cases/${q.case_code}`}
+                          className="font-mono font-bold text-primary underline"
+                        >
+                          {q.case_code || 'Case'}
+                        </Link>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            q.admin_reply
+                              ? 'bg-soft text-primary'
+                              : q.admin_seen_at
+                              ? 'bg-[#EAF2FB] text-[#174E86]'
+                              : 'bg-[#FFF5EB] text-[#9A4B16]'
+                          }`}
+                        >
+                          {statusLabel}
+                        </span>
+                      </span>
+                      <span>{formatDhakaDateTime(q.created_at, lang)}</span>
                     </div>
-                  )}
-                </div>
-              ))}
+                    <p className="font-medium text-text">{q.message}</p>
+                    {q.admin_reply ? (
+                      <div className="pt-1.5 border-t border-border/60 text-xs space-y-0.5">
+                        <p className="text-primary font-medium">
+                          {lang === 'bn' ? 'উত্তর:' : 'Replied:'} {q.admin_reply}
+                        </p>
+                        {q.replied_at && (
+                          <p className="text-[11px] text-muted">
+                            {formatDhakaDateTime(q.replied_at, lang)}
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                        <input
+                          type="text"
+                          placeholder={
+                            lang === 'bn' ? 'সহায়তাকারীকে উত্তর লিখুন...' : 'Write a reply to the supporter...'
+                          }
+                          value={replyDrafts[q.id] ?? ''}
+                          onFocus={() => {
+                            if (!q.admin_seen_at) {
+                              apiFetch<CaseQuestion>(`/admin/questions/${q.id}/seen`, { method: 'POST' })
+                                .then((updated) =>
+                                  setQuestions((prev) =>
+                                    prev.map((x) => (x.id === updated.id ? updated : x))
+                                  )
+                                )
+                                .catch(() => undefined);
+                            }
+                          }}
+                          onChange={(e) =>
+                            setReplyDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
+                          }
+                          className="touch-target flex-1 px-3 py-1.5 rounded-[10px] border border-border bg-card text-xs"
+                        />
+                        {!q.admin_seen_at && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void runAdminAction(async () => {
+                                await apiFetch(`/admin/questions/${q.id}/seen`, { method: 'POST' });
+                              }, lang === 'bn' ? 'দেখা হয়েছে হিসেবে চিহ্নিত।' : 'Marked as seen.')
+                            }
+                            className="touch-target px-3 py-1.5 rounded-[10px] border border-border bg-card text-xs font-medium hover:bg-soft transition"
+                          >
+                            {lang === 'bn' ? 'দেখা হয়েছে' : 'Mark seen'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={!(replyDrafts[q.id] || '').trim()}
+                          onClick={() =>
+                            void runAdminAction(async () => {
+                              const reply = (replyDrafts[q.id] || '').trim();
+                              await apiFetch(`/admin/questions/${q.id}/reply`, {
+                                method: 'POST',
+                                body: JSON.stringify({ reply }),
+                              });
+                              setReplyDrafts((prev) => ({ ...prev, [q.id]: '' }));
+                            }, lang === 'bn' ? 'উত্তর পাঠানো হয়েছে।' : 'Reply sent to supporter.')
+                          }
+                          className="touch-target px-4 py-1.5 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-50 transition"
+                        >
+                          {lang === 'bn' ? 'উত্তর পাঠান' : 'Send Reply'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>

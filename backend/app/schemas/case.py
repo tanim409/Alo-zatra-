@@ -259,6 +259,7 @@ class ResponsibilityRequestOut(BaseModel):
     privacy_consent: bool = False
     note: str | None = None
     decision_reason: str | None = None
+    reviewed_at: datetime | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -290,6 +291,7 @@ class CaseQuestionOut(BaseModel):
     supporter_id: uuid.UUID
     supporter_name: str | None = None
     message: str
+    admin_seen_at: datetime | None = None
     admin_reply: str | None = None
     replied_at: datetime | None = None
     created_at: datetime

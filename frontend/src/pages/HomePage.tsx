@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   BookOpen,
@@ -9,34 +9,43 @@ import {
   Shield,
   Users,
   Utensils,
+  X,
 } from 'lucide-react';
-import { CaseCard } from '../components/CaseCard';
-import { EmptyState, ErrorState, LoadingState } from '../components/StateViews';
+import { ErrorState } from '../components/StateViews';
 import { useApp } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
-import type { CaseItem, PublicStats } from '../types';
+import { formatNumber } from '../lib/format';
+import type { PublicStats, UserRole } from '../types';
 
 export function HomePage() {
-  const { t } = useApp();
+  const { t, lang } = useApp();
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const [stats, setStats] = useState<PublicStats | null>(null);
-  const [cases, setCases] = useState<CaseItem[]>([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 5000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const loadData = async () => {
-    setLoading(true);
     setError(null);
     try {
-      const [s, c] = await Promise.all([
-        apiFetch<PublicStats>('/public/stats'),
-        apiFetch<CaseItem[]>('/cases?status=verified'),
-      ]);
+      const s = await apiFetch<PublicStats>('/public/stats');
       setStats(s);
-      setCases(c.slice(0, 3));
     } catch (err) {
       setError(err instanceof Error ? err.message : t.errorGeneric);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -44,8 +53,41 @@ export function HomePage() {
     void loadData();
   }, []);
 
+  const goProtected = (target: string, allowedRoles?: UserRole[]) => {
+    if (!user) {
+      navigate('/login', {
+        state: { from: target, toast: t.loginRequiredToast },
+      });
+      return;
+    }
+    if (allowedRoles && !allowedRoles.includes(user.role)) {
+      showToast(t.wrongRoleToast);
+      return;
+    }
+    navigate(target);
+  };
+
   return (
     <div className="py-10 space-y-20">
+      {/* Role / action toast */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="toast-slide-in fixed top-20 right-4 z-50 max-w-sm p-4 rounded-2xl border border-primary/40 bg-card shadow-xl flex items-start gap-3 text-sm text-text"
+        >
+          <span className="flex-1 font-medium leading-snug">{toast}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
+            className="text-muted hover:text-text shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Hero */}
       <section className="rounded-2xl border border-border bg-card p-8 sm:p-14 shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
         <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-text mb-4">
@@ -55,19 +97,30 @@ export function HomePage() {
           {t.heroSubtitle}
         </p>
         <div className="flex flex-wrap gap-3">
-          <Link
-            to="/apply"
+          <button
+            type="button"
+            onClick={() => goProtected('/apply', ['family', 'admin'])}
             className="touch-target inline-flex items-center gap-2 px-6 py-3 rounded-[10px] bg-primary text-white font-medium hover:bg-primary-hover transition"
           >
             <span>{t.applyForChild}</span>
             <ArrowRight className="w-4 h-4" />
-          </Link>
-          <Link
-            to="/cases"
-            className="touch-target inline-flex items-center gap-2 px-6 py-3 rounded-[10px] border border-primary text-primary bg-card font-medium hover:bg-soft transition"
+          </button>
+          {user?.role !== 'family' && (
+            <button
+              type="button"
+              onClick={() => goProtected('/cases', ['supporter', 'admin'])}
+              className="touch-target inline-flex items-center gap-2 px-6 py-3 rounded-[10px] border border-primary text-primary bg-card font-medium hover:bg-soft transition"
+            >
+              <span>{t.supportAChild}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => goProtected('/report', ['family', 'admin'])}
+            className="touch-target inline-flex items-center gap-2 px-6 py-3 rounded-[10px] border border-border text-text bg-card font-medium hover:bg-soft transition"
           >
-            <span>{t.supportAChild}</span>
-          </Link>
+            <span>{t.navReportChild}</span>
+          </button>
         </div>
       </section>
 
@@ -77,24 +130,21 @@ export function HomePage() {
           <ErrorState message={error} onRetry={loadData} />
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-            <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
-              <p className="text-sm text-muted mb-1">{t.statsVerified}</p>
-              <p className="text-3xl font-bold text-primary">
-                {stats ? stats.verified_count : '—'}
-              </p>
-            </div>
-            <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
-              <p className="text-sm text-muted mb-1">{t.statsWaiting}</p>
-              <p className="text-3xl font-bold text-primary">
-                {stats ? stats.waiting_count : '—'}
-              </p>
-            </div>
-            <div className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]">
-              <p className="text-sm text-muted mb-1">{t.statsAdmitted}</p>
-              <p className="text-3xl font-bold text-primary">
-                {stats ? stats.admitted_count : '—'}
-              </p>
-            </div>
+            {[
+              { label: t.statsVerified, value: stats ? formatNumber(stats.verified_count, lang) : '—' },
+              { label: t.statsWaiting, value: stats ? formatNumber(stats.waiting_count, lang) : '—' },
+              { label: t.statsAdmitted, value: stats ? formatNumber(stats.admitted_count, lang) : '—' },
+            ].map((card) => (
+              <button
+                key={card.label}
+                type="button"
+                onClick={() => goProtected(user?.role === 'family' ? '/dashboard' : '/cases')}
+                className="text-left p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] hover:border-primary/50 hover:shadow-md transition"
+              >
+                <p className="text-sm text-muted mb-1">{card.label}</p>
+                <p className="text-3xl font-bold text-primary">{card.value}</p>
+              </button>
+            ))}
           </div>
         )}
       </section>
@@ -110,13 +160,15 @@ export function HomePage() {
             { title: t.step4Title, desc: t.step4Desc },
             { title: t.step5Title, desc: t.step5Desc },
           ].map((step) => (
-            <div
+            <button
               key={step.title}
-              className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)]"
+              type="button"
+              onClick={() => goProtected('/how-it-works')}
+              className="text-left p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] hover:border-primary/50 hover:shadow-md transition"
             >
               <h3 className="font-semibold text-primary mb-2">{step.title}</h3>
               <p className="text-sm text-muted leading-relaxed">{step.desc}</p>
-            </div>
+            </button>
           ))}
         </div>
       </section>
@@ -146,34 +198,6 @@ export function HomePage() {
             <p className="text-sm text-muted">{t.barrierCard4Desc}</p>
           </div>
         </div>
-      </section>
-
-      {/* Cases waiting for support */}
-      <section>
-        <div className="flex items-center justify-between gap-4 mb-6">
-          <h2 className="text-2xl sm:text-3xl font-bold">{t.waitingCasesTitle}</h2>
-          <Link
-            to="/cases"
-            className="text-sm font-medium text-primary underline inline-flex items-center gap-1"
-          >
-            <span>{t.viewAllCases}</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
-
-        {loading ? (
-          <LoadingState />
-        ) : error ? (
-          <ErrorState message={error} onRetry={loadData} />
-        ) : cases.length === 0 ? (
-          <EmptyState />
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {cases.map((item) => (
-              <CaseCard key={item.id} item={item} />
-            ))}
-          </div>
-        )}
       </section>
 
       {/* Privacy and safety promise */}

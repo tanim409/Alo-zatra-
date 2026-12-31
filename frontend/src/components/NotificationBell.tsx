@@ -4,6 +4,9 @@ import { Bell, CheckCheck, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch, API_URL, getStoredToken } from '../lib/api';
+import { formatDhakaDateTime } from '../lib/date';
+import { formatDigits } from '../lib/format';
+import { translateNotificationTitle } from '../lib/i18nHelper';
 import type { NotificationItem } from '../types';
 
 interface PaginatedNotifs {
@@ -14,7 +17,7 @@ interface PaginatedNotifs {
 }
 
 export function NotificationBell() {
-  const { lang } = useApp();
+  const { t, lang } = useApp();
   const { user } = useAuth();
   const navigate = useNavigate();
   const isBn = lang === 'bn';
@@ -127,9 +130,15 @@ export function NotificationBell() {
 
     void connect();
 
+    // Poll every 10s as a guaranteed fallback so bell count updates within 10s without reload
+    const pollTimer = window.setInterval(() => {
+      void fetchNotifications();
+    }, 10000);
+
     return () => {
       cancelled = true;
       controller?.abort();
+      window.clearInterval(pollTimer);
       if (retryTimer) window.clearTimeout(retryTimer);
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
@@ -196,17 +205,22 @@ export function NotificationBell() {
             }`}
           >
             <div className="flex items-start justify-between gap-2">
-              <p className="font-semibold leading-snug">{n.title}</p>
+              <p className="font-semibold leading-snug">{translateNotificationTitle(n.title, lang)}</p>
               {!n.is_read && (
                 <span className="w-2 h-2 rounded-full bg-primary shrink-0 mt-1" />
               )}
             </div>
             <p className="mt-0.5 leading-snug">{n.message}</p>
-            {n.case_code && (
-              <p className="mt-1 font-mono text-[10px] text-muted">
-                {isBn ? `রেফারেন্স নং: ${n.case_code}` : `Ref: ${n.case_code}`}
-              </p>
-            )}
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted">
+              {n.case_code ? (
+                <span className="font-mono">
+                  {isBn ? `রেফারেন্স নং: ${n.case_code}` : `Ref: ${n.case_code}`}
+                </span>
+              ) : (
+                <span />
+              )}
+              <span>{formatDhakaDateTime(n.created_at, lang)}</span>
+            </div>
           </button>
         ))}
       </div>
@@ -228,7 +242,7 @@ export function NotificationBell() {
           <Bell className="w-4 h-4 text-primary" />
           {unreadCount > 0 && (
             <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-primary text-white text-[11px] font-bold flex items-center justify-center">
-              {unreadCount > 99 ? '99+' : unreadCount}
+              {unreadCount > 99 ? `${formatDigits(99, lang)}+` : formatDigits(unreadCount, lang)}
             </span>
           )}
         </button>
@@ -237,7 +251,7 @@ export function NotificationBell() {
           <div className="absolute right-0 mt-2 w-80 sm:w-96 max-h-[28rem] overflow-y-auto rounded-2xl border border-border bg-card shadow-xl p-3 z-50 space-y-2.5">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-border">
               <span className="text-sm font-bold">
-                {isBn ? 'নোটিফিকেশন' : 'Notifications'}
+                {t.notificationsTitle}
               </span>
               <div className="flex items-center gap-2">
                 {unreadCount > 0 && (
@@ -247,7 +261,7 @@ export function NotificationBell() {
                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
                   >
                     <CheckCheck className="w-3.5 h-3.5" />
-                    <span>{isBn ? 'সব পঠিত করুন' : 'Mark all as read'}</span>
+                    <span>{t.markAllRead}</span>
                   </button>
                 )}
                 <button
@@ -291,7 +305,7 @@ export function NotificationBell() {
               }}
               className="text-left space-y-0.5 flex-1"
             >
-              <p className="font-bold text-primary">{toast.title}</p>
+              <p className="font-bold text-primary">{translateNotificationTitle(toast.title, lang)}</p>
               <p className="text-text line-clamp-2">{toast.message}</p>
             </button>
             <button

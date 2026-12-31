@@ -1,5 +1,19 @@
+import re
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+# Mask BD/international phone numbers and long ID numbers (English + Bengali digits)
+_PHONE_RE = re.compile(r"(?:\+?880|0|\+?৮৮০|০)[\s\-]?1[3-9][\d০-৯\s\-]{7,11}|\+?[\d০-৯][\d০-৯\s\-]{9,14}[\d০-৯]")
+_ID_RE = re.compile(r"\b[\d০-৯]{7,20}\b")
+
+
+def _mask_pii_in_story(story: str | None) -> str | None:
+    if not story:
+        return story
+    masked = _PHONE_RE.sub("[ফোন নম্বর গোপন]", story)
+    masked = _ID_RE.sub("[নম্বর গোপন]", masked)
+    return masked
 
 from app.core.storage import StorageService
 from app.models.case import ChildCase, IdentityAuditLog
@@ -190,7 +204,7 @@ def serialize_case_for_viewer(
             estimated_monthly_cost=case.estimated_monthly_cost,
             verified_by_label=verified_by_label,
             verified_at=case.verified_at,
-            story=case.story,
+            story=_mask_pii_in_story(case.story) if case.status == "submitted" else case.story,
             has_birth_certificate=case.has_birth_certificate,
             temp_id=case.temp_id,
             responsibility_status=case.responsibility_status,

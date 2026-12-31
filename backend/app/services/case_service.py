@@ -23,6 +23,7 @@ from app.models.lookup import Barrier, NeedType
 from app.models.notification import Notification
 from app.models.user import User
 from app.schemas.features import ConfirmationReviewRequest
+from app.services import notification_service
 from app.schemas.case import (
     CaseCreateRequest,
     CaseQuestionCreate,
@@ -77,15 +78,34 @@ def _create_notification(
     case_id: uuid.UUID | None,
     title: str,
     message: str,
-) -> None:
-    db.add(
-        Notification(
-            user_id=user_id,
-            case_id=case_id,
-            title=title,
-            message=message,
-        )
+    *,
+    case_code: str | None = None,
+    event_type: str | None = None,
+) -> Notification:
+    notif = Notification(
+        user_id=user_id,
+        case_id=case_id,
+        case_code=case_code,
+        event_type=event_type,
+        title=title,
+        message=message,
+        created_at=func.now(),
     )
+    db.add(notif)
+    return notif
+
+
+def _push_notifications_after_commit(db: Session, notifs: list[Notification]) -> None:
+    if not notifs:
+        return
+    try:
+        for notif in notifs:
+            viewer = db.get(User, notif.user_id)
+            if viewer:
+                serialized = notification_service.serialize_notification_for_viewer(db, notif, viewer)
+                notification_service._publish_to_subscribers(notif.user_id, serialized)
+    except Exception:
+        pass
 
 
 def _record_status_event(
@@ -265,16 +285,33 @@ def create_case(db: Session, user: User, req: CaseCreateRequest) -> ChildCase:
         )
 
     _record_status_event(db, case, None, "submitted", user, "Case submitted")
-    admins = db.scalars(select(User).where(User.role == "admin")).all()
+    pending_notifs: list[Notification] = []
+    admins = db.scalars(select(User).where(User.role == "admin", User.status != "suspended")).all()
     for admin in admins:
         if admin.id != user.id:
-            _create_notification(
-                db,
-                admin.id,
-                case.id,
-                f"New case submitted: {case.case_code}",
-                f"A new case {case.case_code} in {case.district} is waiting for verification.",
+            pending_notifs.append(
+                _create_notification(
+                    db,
+                    admin.id,
+                    case.id,
+                    "নতুন আবেদন",
+                    f"নতুন আবেদন ({case.case_code}) যাচাইয়ের অপেক্ষায় আছে ({case.district})।",
+                    case_code=case.case_code,
+                    event_type="application_submitted",
+                )
             )
+    # Notify the submitting family in the same transaction
+    pending_notifs.append(
+        _create_notification(
+            db,
+            user.id,
+            case.id,
+            "আপনার আবেদন জমা হয়েছে",
+            f"আপনার আবেদন ({case.case_code}) সফলভাবে জমা হয়েছে এবং যাচাইয়ের অপেক্ষায় আছে।",
+            case_code=case.case_code,
+            event_type="application_submitted",
+        )
+    )
 
     try:
         db.commit()
@@ -285,6 +322,9 @@ def create_case(db: Session, user: User, req: CaseCreateRequest) -> ChildCase:
             detail="An active case with this birth registration number already exists.",
         )
     db.refresh(case)
+    for n in pending_notifs:
+        db.refresh(n)
+    _push_notifications_after_commit(db, pending_notifs)
     return case
 
 
@@ -319,14 +359,20 @@ def get_case_by_code(
         is_admin = viewer is not None and viewer.role == "admin"
         is_owner = viewer is not None and case.submitted_by_id == viewer.id
         is_resp = viewer is not None and case.responsible_supporter_id == viewer.id
+        is_verified_supporter = (
+            viewer is not None and viewer.role == "supporter" and viewer.status == "verified"
+        )
         if viewer is not None and viewer.role == "family" and not is_owner:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
         if viewer is not None and viewer.role == "supporter":
-            if case.status not in PUBLIC_VISIBLE_STATUSES and not is_owner:
+            can_view_unverified = is_verified_supporter and case.status == "submitted"
+            if case.status not in PUBLIC_VISIBLE_STATUSES and not is_owner and not can_view_unverified:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
             if case.responsible_supporter_id is not None and not is_resp and not is_owner:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
-        if case.status not in PUBLIC_VISIBLE_STATUSES and not (is_admin or is_owner):
+        if case.status not in PUBLIC_VISIBLE_STATUSES and not (
+            is_admin or is_owner or (is_verified_supporter and case.status == "submitted")
+        ):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
     return case
 
@@ -500,15 +546,19 @@ def verify_case(
         case.verified_by_id = user.id
         case.verified_at = datetime.now(timezone.utc)
 
-    _create_notification(
+    verify_notif = _create_notification(
         db,
         case.submitted_by_id,
         case.id,
-        f"Case {case.case_code} {target}",
-        f"Your case {case.case_code} was {target}: {req.note}",
+        "আবেদন যাচাই হয়েছে" if target == "verified" else "আবেদন প্রত্যাখ্যান করা হয়েছে",
+        f"আপনার আবেদন ({case.case_code}) {'যাচাই হয়েছে' if target == 'verified' else 'প্রত্যাখ্যান করা হয়েছে'}: {req.note}",
+        case_code=case.case_code,
+        event_type="case_verified" if target == "verified" else "case_rejected",
     )
     db.commit()
     db.refresh(case)
+    db.refresh(verify_notif)
+    _push_notifications_after_commit(db, [verify_notif])
     return case
 
 
@@ -588,6 +638,7 @@ def request_responsibility(
         offered_amount=total_offered,
         privacy_consent=req.privacy_consent,
         note=req.note,
+        created_at=func.now(),
     )
     db.add(rr)
     case.responsibility_status = "requested"
@@ -600,33 +651,58 @@ def request_responsibility(
         f"Supporter {req.full_name.strip()} requested responsibility (offer: {offer_label})",
     )
 
-    admins = db.scalars(select(User).where(User.role == "admin")).all()
+    pending_notifs: list[Notification] = []
+    admins = db.scalars(select(User).where(User.role == "admin", User.status != "suspended")).all()
     for admin in admins:
+        pending_notifs.append(
+            _create_notification(
+                db,
+                admin.id,
+                case.id,
+                "নতুন অনুরোধ",
+                f"{req.full_name} ({req.occupation_or_org}) • {case.case_code}: {offer_label}",
+                case_code=case.case_code,
+                event_type="responsibility_requested",
+            )
+        )
+    # Notify the supporter in the same transaction
+    pending_notifs.append(
         _create_notification(
             db,
-            admin.id,
+            user.id,
             case.id,
-            f"Responsibility request for {case.case_code}",
-            f"{req.full_name} ({req.occupation_or_org}) offered {offer_label} for {case.case_code}.",
+            "আপনার অনুরোধ জমা হয়েছে",
+            f"{case.case_code}-এর জন্য আপনার দায়িত্বের অনুরোধ ({offer_label}) জমা হয়েছে। অ্যাডমিন পর্যালোচনার অপেক্ষায়।",
+            case_code=case.case_code,
+            event_type="responsibility_requested",
         )
-    _create_notification(
-        db,
-        case.submitted_by_id,
-        case.id,
-        f"A supporter has applied: {case.case_code}",
-        f"A verified supporter has applied to take responsibility for {case.case_code}.",
+    )
+    # Notify the family in the same transaction
+    pending_notifs.append(
+        _create_notification(
+            db,
+            case.submitted_by_id,
+            case.id,
+            "নতুন অনুরোধ",
+            f"একজন যাচাইকৃত সহায়তাকারী {case.case_code}-এর দায়িত্ব নিতে আবেদন করেছেন ({offer_label})।",
+            case_code=case.case_code,
+            event_type="responsibility_requested",
+        )
     )
 
     db.commit()
     db.refresh(rr)
+    for n in pending_notifs:
+        db.refresh(n)
+    _push_notifications_after_commit(db, pending_notifs)
     return _enrich_resp_req(db, rr)
 
 
 def get_my_responsibility_request(
     db: Session, user: User, case_code: str
-) -> ResponsibilityRequest | None:
+) -> dict | None:
     case = get_case_by_code(db, case_code)
-    return db.scalar(
+    rr = db.scalar(
         select(ResponsibilityRequest)
         .where(
             ResponsibilityRequest.case_id == case.id,
@@ -636,6 +712,7 @@ def get_my_responsibility_request(
         .order_by(ResponsibilityRequest.created_at.desc())
         .limit(1)
     )
+    return _enrich_resp_req(db, rr) if rr else None
 
 
 def cancel_responsibility_request(
@@ -798,20 +875,26 @@ def _approve_responsibility_record(
         other.reviewed_by_id = actor.id
         other.reviewed_at = now
 
-    _create_notification(
-        db,
-        rr.supporter_id,
-        case.id,
-        f"Responsibility approved: {case.case_code}",
-        f"You are now the approved responsible supporter for {case.case_code} ({amt_text}).",
-    )
-    _create_notification(
-        db,
-        case.submitted_by_id,
-        case.id,
-        f"Supporter assigned: {case.case_code}",
-        f"A verified supporter has taken responsibility for {case.case_code} ({amt_text}).",
-    )
+    return [
+        _create_notification(
+            db,
+            rr.supporter_id,
+            case.id,
+            "দায়িত্ব অনুমোদিত হয়েছে",
+            f"{case.case_code}-এর জন্য আপনার দায়িত্বের অনুরোধ অনুমোদিত হয়েছে ({amt_text})।",
+            case_code=case.case_code,
+            event_type="responsibility_approved",
+        ),
+        _create_notification(
+            db,
+            case.submitted_by_id,
+            case.id,
+            "সহায়তাকারী নির্ধারিত হয়েছে",
+            f"একজন যাচাইকৃত সহায়তাকারী {case.case_code}-এর দায়িত্ব নিয়েছেন ({amt_text})।",
+            case_code=case.case_code,
+            event_type="responsibility_approved",
+        ),
+    ]
 
 
 def review_responsibility(
@@ -838,8 +921,9 @@ def review_responsibility(
     rr.reviewed_at = now
     rr.decision_reason = req.note
 
+    pending_notifs: list[Notification] = []
     if req.decision == "approve":
-        _approve_responsibility_record(
+        pending_notifs = _approve_responsibility_record(
             db,
             case,
             rr,
@@ -849,7 +933,7 @@ def review_responsibility(
             approved_total=rr.offered_amount or rr.total_cost,
             note=req.note,
             linked_school_id=req.linked_school_id,
-        )
+        ) or []
     elif req.decision == "propose":
         pm = req.proposed_monthly_amount or 0
         po = req.proposed_one_time_amount or 0
@@ -910,23 +994,34 @@ def review_responsibility(
             admin,
             f"Responsibility request declined: {req.note or 'No reason provided'}",
         )
-        _create_notification(
-            db,
-            rr.supporter_id,
-            case.id,
-            f"Responsibility request declined: {case.case_code}",
-            req.note or "Your responsibility request was declined.",
+        pending_notifs.append(
+            _create_notification(
+                db,
+                rr.supporter_id,
+                case.id,
+                "অনুরোধ প্রত্যাখ্যান করা হয়েছে",
+                req.note or f"{case.case_code}-এর জন্য আপনার দায়িত্বের অনুরোধ প্রত্যাখ্যান করা হয়েছে।",
+                case_code=case.case_code,
+                event_type="responsibility_rejected",
+            )
         )
-        _create_notification(
-            db,
-            case.submitted_by_id,
-            case.id,
-            f"Responsibility request declined: {case.case_code}",
-            req.note or "A supporter responsibility request was declined by admin.",
+        pending_notifs.append(
+            _create_notification(
+                db,
+                case.submitted_by_id,
+                case.id,
+                "অনুরোধ প্রত্যাখ্যান করা হয়েছে",
+                req.note or f"{case.case_code}-এর দায়িত্বের একটি অনুরোধ অ্যাডমিন প্রত্যাখ্যান করেছেন।",
+                case_code=case.case_code,
+                event_type="responsibility_rejected",
+            )
         )
 
     db.commit()
     db.refresh(rr)
+    for n in pending_notifs:
+        db.refresh(n)
+    _push_notifications_after_commit(db, pending_notifs)
     return _enrich_resp_req(db, rr)
 
 
@@ -1118,6 +1213,7 @@ def _enrich_question(db: Session, q: CaseQuestion) -> dict:
         "supporter_id": q.supporter_id,
         "supporter_name": (sup.organization_name or sup.full_name) if sup else None,
         "message": q.message,
+        "admin_seen_at": q.admin_seen_at,
         "admin_reply": q.admin_reply,
         "replied_at": q.replied_at,
         "created_at": q.created_at,
@@ -1127,27 +1223,36 @@ def _enrich_question(db: Session, q: CaseQuestion) -> dict:
 def create_case_question(
     db: Session, user: User, case_code: str, req: CaseQuestionCreate
 ) -> dict:
-    case = get_case_by_code(db, case_code)
+    case = get_case_by_code(db, case_code, viewer=user, enforce_visibility=True)
     q = CaseQuestion(
         case_id=case.id,
         supporter_id=user.id,
         message=req.message.strip(),
+        created_at=func.now(),
     )
     db.add(q)
     _record_status_event(
-        db, case, case.status, case.status, user, f"Question asked by {user.full_name}"
+        db, case, case.status, case.status, user, f"Message sent by {user.full_name}"
     )
-    admins = db.scalars(select(User).where(User.role == "admin")).all()
+    pending_notifs: list[Notification] = []
+    admins = db.scalars(select(User).where(User.role == "admin", User.status != "suspended")).all()
     for admin in admins:
-        _create_notification(
-            db,
-            admin.id,
-            case.id,
-            f"New question on {case.case_code}",
-            f"{user.full_name} asked: {req.message.strip()[:120]}",
+        pending_notifs.append(
+            _create_notification(
+                db,
+                admin.id,
+                case.id,
+                "নতুন বার্তা",
+                f"{user.full_name} ({case.case_code}): {req.message.strip()[:120]}",
+                case_code=case.case_code,
+                event_type="question_asked",
+            )
         )
     db.commit()
     db.refresh(q)
+    for n in pending_notifs:
+        db.refresh(n)
+    _push_notifications_after_commit(db, pending_notifs)
     return _enrich_question(db, q)
 
 
@@ -1333,30 +1438,71 @@ def list_all_questions_admin(db: Session) -> list[dict]:
     ]
 
 
+def mark_question_seen(db: Session, question_id: uuid.UUID) -> dict:
+    q = db.get(CaseQuestion, question_id)
+    if not q:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found")
+    if q.admin_seen_at is None:
+        q.admin_seen_at = func.now()
+        db.commit()
+        db.refresh(q)
+    return _enrich_question(db, q)
+
+
+def mark_case_questions_seen(db: Session, case_code: str) -> list[dict]:
+    case = get_case_by_code(db, case_code)
+    rows = list(
+        db.scalars(
+            select(CaseQuestion).where(
+                CaseQuestion.case_id == case.id,
+                CaseQuestion.admin_seen_at.is_(None),
+            )
+        ).all()
+    )
+    for q in rows:
+        q.admin_seen_at = func.now()
+    if rows:
+        db.commit()
+    return [
+        _enrich_question(db, q)
+        for q in db.scalars(
+            select(CaseQuestion)
+            .where(CaseQuestion.case_id == case.id)
+            .order_by(CaseQuestion.created_at.desc())
+        ).all()
+    ]
+
+
 def reply_case_question(
     db: Session, admin: User, question_id: uuid.UUID, req: CaseQuestionReply
 ) -> dict:
     q = db.get(CaseQuestion, question_id)
     if not q:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found")
+    if q.admin_seen_at is None:
+        q.admin_seen_at = func.now()
     q.admin_reply = req.reply.strip()
     q.replied_by_id = admin.id
-    q.replied_at = datetime.now(timezone.utc)
+    q.replied_at = func.now()
     case = db.get(ChildCase, q.case_id)
     code = case.case_code if case else "case"
     if case:
         _record_status_event(
-            db, case, case.status, case.status, admin, f"Admin replied to question on {code}"
+            db, case, case.status, case.status, admin, f"Admin replied to message on {code}"
         )
-    _create_notification(
+    notif = _create_notification(
         db,
         q.supporter_id,
         q.case_id,
-        f"Admin replied on {code}",
-        req.reply.strip(),
+        "বার্তার উত্তর এসেছে",
+        f"অ্যাডমিন আপনার বার্তার ({code}) উত্তর দিয়েছেন: {req.reply.strip()[:120]}",
+        case_code=code,
+        event_type="question_replied",
     )
     db.commit()
     db.refresh(q)
+    db.refresh(notif)
+    _push_notifications_after_commit(db, [notif])
     return _enrich_question(db, q)
 
 

@@ -19,6 +19,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
+import { formatDhakaDateTime } from '../lib/date';
 import { formatRefCode, getCaseDisplayLabel } from '../lib/caseLabel';
 import type {
   AttendanceRecord,
@@ -65,6 +66,7 @@ export function CaseDetailPage() {
   const [questions, setQuestions] = useState<CaseQuestion[]>([]);
   const [showAskModal, setShowAskModal] = useState(false);
   const [askMessage, setAskMessage] = useState('');
+  const [adminReplyDrafts, setAdminReplyDrafts] = useState<Record<string, string>>({});
   const [showRespModal, setShowRespModal] = useState(false);
   const [respFullName, setRespFullName] = useState(user?.full_name ?? '');
   const [respPhone, setRespPhone] = useState(user?.phone ?? '');
@@ -102,6 +104,10 @@ export function CaseDetailPage() {
   const [transferReason, setTransferReason] = useState('');
   const [transferExpectedDate, setTransferExpectedDate] = useState('');
   const [showTransferModal, setShowTransferModal] = useState(false);
+  const [adminStoryPiiChecked, setAdminStoryPiiChecked] = useState(false);
+  const [showAdminReject, setShowAdminReject] = useState(false);
+  const [adminRejectReason, setAdminRejectReason] = useState('');
+  const [adminRejectErr, setAdminRejectErr] = useState<string | null>(null);
 
   const loadAll = async () => {
     if (!code) return;
@@ -129,6 +135,11 @@ export function CaseDetailPage() {
         setApprovedSummary(appSum);
         setQuestions(qs);
         setConfirmations(confs);
+        if (user.role === 'admin' && qs.some((q) => !q.admin_seen_at)) {
+          apiFetch<CaseQuestion[]>(`/admin/cases/${code}/questions/seen`, { method: 'POST' })
+            .then((updated) => setQuestions(updated))
+            .catch(() => undefined);
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : t.errorGeneric);
@@ -140,6 +151,17 @@ export function CaseDetailPage() {
   useEffect(() => {
     void loadAll();
   }, [code, user?.id]);
+
+  // Refresh case messages every 10 seconds for supporter and admin
+  useEffect(() => {
+    if (!code || !user || (user.role !== 'supporter' && user.role !== 'admin')) return;
+    const timer = window.setInterval(() => {
+      apiFetch<CaseQuestion[]>(`/cases/${code}/questions`)
+        .then((qs) => setQuestions(qs))
+        .catch(() => undefined);
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [code, user?.id, user?.role]);
 
   const runAction = async (key: string, fn: () => Promise<void>, successText: string) => {
     setActionErr(null);
@@ -313,6 +335,180 @@ export function CaseDetailPage() {
           <strong>{item.status === 'rejected' ? 'Rejection reason:' : 'Verification note:'}</strong>{' '}
           {item.status_note}
         </div>
+      )}
+
+      {user?.role === 'supporter' && item.status === 'submitted' && (
+        <div
+          role="alert"
+          className="p-4 rounded-2xl border border-[#F6D3BE] bg-[#FFF3EC] text-[#9A4212] text-sm font-semibold flex items-center gap-2.5"
+        >
+          <AlertTriangle className="w-5 h-5 shrink-0" />
+          <span>যাচাই হয়নি, তথ্য ভুল থাকতে পারে।</span>
+        </div>
+      )}
+
+      {user?.role === 'admin' && item.status === 'submitted' && (
+        <section className="p-6 rounded-2xl border border-primary/40 bg-soft/60 shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold text-text">
+                {lang === 'bn' ? 'অ্যাডমিন যাচাইকরণ' : 'Admin Verification'}
+              </h2>
+              <p className="text-xs text-muted">
+                {lang === 'bn'
+                  ? 'যাচাই করার পর কেসটি সহায়তাকারীদের কাছে দৃশ্যমান হবে এবং পরিবার নোটিফিকেশন পাবে।'
+                  : 'Verifying publishes this case to supporters and notifies the family immediately.'}
+              </p>
+            </div>
+            <StatusBadge status={item.status} />
+          </div>
+
+          <label className="flex items-start gap-2.5 text-sm text-text cursor-pointer">
+            <input
+              type="checkbox"
+              checked={adminStoryPiiChecked}
+              onChange={(e) => setAdminStoryPiiChecked(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-primary"
+            />
+            <span>
+              {lang === 'bn'
+                ? 'প্রকাশের আগে নিশ্চিত করছি যে গল্পে শিশুর কোনো ব্যক্তিগত পরিচয় নেই।'
+                : 'Confirmed story contains no identifying details before publishing.'}
+            </span>
+          </label>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={busyKey !== null || !adminStoryPiiChecked}
+              onClick={() =>
+                void runAction(
+                  'admin-verify',
+                  async () => {
+                    await apiFetch(`/cases/${item.case_code}/verify`, {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        decision: 'verify',
+                        note: 'Verified by admin',
+                        story_pii_checked: adminStoryPiiChecked,
+                      }),
+                    });
+                    setShowAdminReject(false);
+                    setAdminRejectReason('');
+                    setAdminRejectErr(null);
+                  },
+                  lang === 'bn'
+                    ? 'কেস যাচাই করা হয়েছে এবং পরিবারকে নোটিফিকেশন পাঠানো হয়েছে।'
+                    : 'Case verified and family notified.'
+                )
+              }
+              className="touch-target px-5 py-2.5 rounded-[10px] bg-primary text-white text-sm font-semibold hover:bg-primary-hover disabled:opacity-50 disabled:cursor-not-allowed transition"
+            >
+              {busyKey === 'admin-verify'
+                ? lang === 'bn'
+                  ? 'যাচাই হচ্ছে...'
+                  : 'Verifying...'
+                : lang === 'bn'
+                ? 'যাচাই করুন'
+                : 'Verify'}
+            </button>
+
+            <button
+              type="button"
+              disabled={busyKey !== null}
+              onClick={() => {
+                setShowAdminReject((v) => !v);
+                setAdminRejectErr(null);
+              }}
+              className="touch-target px-5 py-2.5 rounded-[10px] border border-[#F5C2C2] bg-card text-[#8F2424] text-sm font-semibold hover:bg-[#FDECEC] disabled:opacity-50 transition"
+            >
+              {lang === 'bn' ? 'প্রত্যাখ্যান করুন' : 'Reject'}
+            </button>
+          </div>
+
+          {showAdminReject && (
+            <div className="p-4 rounded-xl border border-[#F5C2C2] bg-card space-y-2.5">
+              <label
+                htmlFor="admin-reject-reason"
+                className="block text-xs font-semibold text-[#8F2424]"
+              >
+                {lang === 'bn' ? 'প্রত্যাখ্যানের কারণ (আবশ্যক)' : 'Rejection reason (required)'}
+              </label>
+              <textarea
+                id="admin-reject-reason"
+                rows={3}
+                value={adminRejectReason}
+                onChange={(e) => {
+                  setAdminRejectReason(e.target.value);
+                  if (adminRejectErr) setAdminRejectErr(null);
+                }}
+                placeholder={
+                  lang === 'bn'
+                    ? 'কেন এই আবেদনটি প্রত্যাখ্যান করা হচ্ছে লিখুন...'
+                    : 'Explain why this application is being rejected...'
+                }
+                className="w-full px-3 py-2 rounded-[10px] border border-border bg-bg text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              />
+              {adminRejectErr && (
+                <p className="text-xs text-[#8F2424] font-medium">{adminRejectErr}</p>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busyKey !== null}
+                  onClick={() => {
+                    if (adminRejectReason.trim().length < 2) {
+                      setAdminRejectErr(
+                        lang === 'bn'
+                          ? 'প্রত্যাখ্যানের কারণ লেখা আবশ্যক।'
+                          : 'Please enter a reason before rejecting.'
+                      );
+                      return;
+                    }
+                    void runAction(
+                      'admin-reject',
+                      async () => {
+                        await apiFetch(`/cases/${item.case_code}/verify`, {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            decision: 'reject',
+                            note: adminRejectReason.trim(),
+                            story_pii_checked: false,
+                          }),
+                        });
+                        setShowAdminReject(false);
+                        setAdminRejectReason('');
+                        setAdminRejectErr(null);
+                      },
+                      lang === 'bn'
+                        ? 'কেস প্রত্যাখ্যান করা হয়েছে এবং পরিবারকে নোটিফিকেশন পাঠানো হয়েছে।'
+                        : 'Case rejected and family notified.'
+                    );
+                  }}
+                  className="touch-target px-4 py-2 rounded-[10px] bg-[#8F2424] text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition"
+                >
+                  {busyKey === 'admin-reject'
+                    ? lang === 'bn'
+                      ? 'প্রত্যাখ্যান হচ্ছে...'
+                      : 'Rejecting...'
+                    : lang === 'bn'
+                    ? 'প্রত্যাখ্যান নিশ্চিত করুন'
+                    : 'Confirm Reject'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAdminReject(false);
+                    setAdminRejectErr(null);
+                  }}
+                  className="touch-target px-4 py-2 rounded-[10px] border border-border bg-card text-xs font-medium hover:bg-soft transition"
+                >
+                  {lang === 'bn' ? 'বাতিল' : 'Cancel'}
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
       )}
 
       {user?.role === 'family' && item.responsibility_status === 'requested' && (
@@ -500,6 +696,21 @@ export function CaseDetailPage() {
                         </p>
                       </div>
                     </div>
+
+                    {user && user.role === 'supporter' && item.status === 'submitted' && (
+                      <div className="flex flex-col items-start md:items-end gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled
+                          className="touch-target px-4 py-2 rounded-[10px] bg-border text-muted text-xs font-medium cursor-not-allowed"
+                        >
+                          সাহায্য করুন
+                        </button>
+                        <p className="text-[11px] text-muted">
+                          অ্যাডমিন যাচাই করার পর চালু হবে
+                        </p>
+                      </div>
+                    )}
 
                     {user && (user.role === 'supporter' || user.role === 'admin') && item.status !== 'submitted' && (
                       <div className="flex flex-col items-start md:items-end gap-1 shrink-0">
@@ -740,6 +951,31 @@ export function CaseDetailPage() {
 
       {user?.role === 'supporter' &&
         user.status === 'verified' &&
+        item.status === 'submitted' && (
+          <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-lg font-bold text-text">Support &amp; Responsibility</h2>
+              <p className="text-sm text-muted">
+                অ্যাডমিন যাচাই করার পর চালু হবে
+              </p>
+            </div>
+            <div className="flex flex-col items-start sm:items-end gap-1 shrink-0">
+              <button
+                type="button"
+                disabled
+                className="touch-target px-5 py-2.5 rounded-[10px] bg-border text-muted text-sm font-medium cursor-not-allowed"
+              >
+                Take responsibility
+              </button>
+              <p className="text-[11px] text-muted">
+                অ্যাডমিন যাচাই করার পর চালু হবে
+              </p>
+            </div>
+          </section>
+        )}
+
+      {user?.role === 'supporter' &&
+        user.status === 'verified' &&
         item.status === 'verified' && (
           <section className="p-6 rounded-2xl border border-primary/30 bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -809,6 +1045,52 @@ export function CaseDetailPage() {
               </div>
             </div>
 
+            {myRespReq && (
+              <div className="p-3.5 rounded-xl border border-border bg-bg text-xs space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-text">
+                    {lang === 'bn' ? 'আপনার প্রস্তাবিত দায়িত্ব' : 'Your Responsibility Offer'}
+                  </p>
+                  <span className="text-[11px] text-muted">
+                    {lang === 'bn' ? 'জমার সময়:' : 'Submitted:'}{' '}
+                    {formatDhakaDateTime(myRespReq.created_at, lang)}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-text">
+                  <span>
+                    <strong>{lang === 'bn' ? 'মাসিক:' : 'Monthly:'}</strong>{' '}
+                    {myRespReq.offered_monthly_amount
+                      ? `৳${Number(myRespReq.offered_monthly_amount).toLocaleString()}`
+                      : lang === 'bn'
+                      ? 'প্রযোজ্য নয়'
+                      : '—'}
+                  </span>
+                  <span>
+                    <strong>{lang === 'bn' ? 'এককালীন:' : 'One-time:'}</strong>{' '}
+                    {myRespReq.offered_one_time_amount
+                      ? `৳${Number(myRespReq.offered_one_time_amount).toLocaleString()}`
+                      : lang === 'bn'
+                      ? 'প্রযোজ্য নয়'
+                      : '—'}
+                  </span>
+                  <span>
+                    <strong>{lang === 'bn' ? 'মেয়াদ:' : 'Duration:'}</strong>{' '}
+                    {myRespReq.duration_months} {lang === 'bn' ? 'মাস' : 'months'}
+                  </span>
+                  <span>
+                    <strong>{lang === 'bn' ? 'মোট:' : 'Total:'}</strong>{' '}
+                    ৳{Number(myRespReq.offered_amount || myRespReq.total_cost || 0).toLocaleString()}
+                  </span>
+                </div>
+                {myRespReq.reviewed_at && (
+                  <p className="text-[11px] text-muted">
+                    {lang === 'bn' ? 'সিদ্ধান্তের সময়:' : 'Decision:'}{' '}
+                    {formatDhakaDateTime(myRespReq.reviewed_at, lang)}
+                  </p>
+                )}
+              </div>
+            )}
+
             {myRespReq?.status === 'rejected' && myRespReq.decision_reason && (
               <p className="text-xs text-[#8F2424] bg-[#FDECEC] border border-[#F5C2C2] rounded-xl p-3">
                 <strong>Rejection reason:</strong> {myRespReq.decision_reason}
@@ -816,24 +1098,168 @@ export function CaseDetailPage() {
             )}
 
             {questions.length > 0 && (
-              <div className="pt-3 border-t border-border space-y-2">
+              <div className="pt-3 border-t border-border space-y-2.5">
                 <h3 className="text-xs font-bold uppercase tracking-wide text-muted">
-                  Your Questions
+                  {lang === 'bn' ? 'আপনার বার্তা ও উত্তর' : 'Your Messages'}
                 </h3>
-                {questions.map((q) => (
-                  <div key={q.id} className="p-3 rounded-xl border border-border bg-bg text-xs space-y-1">
-                    <p className="font-medium text-text">Q: {q.message}</p>
-                    {q.admin_reply ? (
-                      <p className="text-primary font-medium">Admin reply: {q.admin_reply}</p>
-                    ) : (
-                      <p className="text-muted">Waiting for admin reply...</p>
-                    )}
-                  </div>
-                ))}
+                {questions.map((q) => {
+                  const statusLabel = q.admin_reply
+                    ? lang === 'bn'
+                      ? 'উত্তর দেওয়া হয়েছে'
+                      : 'Replied'
+                    : q.admin_seen_at
+                    ? lang === 'bn'
+                      ? 'দেখা হয়েছে'
+                      : 'Seen'
+                    : lang === 'bn'
+                    ? 'পাঠানো হয়েছে'
+                    : 'Sent';
+                  const statusClass = q.admin_reply
+                    ? 'bg-soft text-primary'
+                    : q.admin_seen_at
+                    ? 'bg-[#EAF2FB] text-[#174E86]'
+                    : 'bg-card border border-border text-muted';
+                  return (
+                    <div key={q.id} className="p-3.5 rounded-xl border border-border bg-bg text-xs space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${statusClass}`}>
+                          {statusLabel}
+                        </span>
+                        <span className="text-[11px] text-muted">
+                          {formatDhakaDateTime(q.created_at, lang)}
+                        </span>
+                      </div>
+                      <p className="font-medium text-text">{q.message}</p>
+                      {q.admin_reply && (
+                        <div className="pt-1.5 border-t border-border/60 space-y-0.5">
+                          <p className="text-primary font-medium">
+                            {lang === 'bn' ? 'অ্যাডমিনের উত্তর:' : 'Admin reply:'} {q.admin_reply}
+                          </p>
+                          {q.replied_at && (
+                            <p className="text-[10px] text-muted">
+                              {formatDhakaDateTime(q.replied_at, lang)}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
         )}
+
+      {/* Admin Messages Section on Case Page */}
+      {user?.role === 'admin' && (
+        <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">
+              {lang === 'bn' ? 'সহায়তাকারীর বার্তা' : 'Supporter Messages'}
+            </h2>
+            <span className="text-xs font-semibold text-muted">
+              {questions.length}
+            </span>
+          </div>
+          {questions.length === 0 ? (
+            <p className="text-xs text-muted">
+              {lang === 'bn' ? 'এই কেসে এখনো কোনো বার্তা আসেনি।' : 'No messages for this case yet.'}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {questions.map((q) => {
+                const statusLabel = q.admin_reply
+                  ? lang === 'bn'
+                    ? 'উত্তর দেওয়া হয়েছে'
+                    : 'Replied'
+                  : q.admin_seen_at
+                  ? lang === 'bn'
+                    ? 'দেখা হয়েছে'
+                    : 'Seen'
+                  : lang === 'bn'
+                  ? 'পাঠানো হয়েছে'
+                  : 'Sent';
+                return (
+                  <div key={q.id} className="p-4 rounded-xl border border-border bg-bg space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <strong className="text-text">{q.supporter_name || 'Supporter'}</strong>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            q.admin_reply
+                              ? 'bg-soft text-primary'
+                              : q.admin_seen_at
+                              ? 'bg-[#EAF2FB] text-[#174E86]'
+                              : 'bg-[#FFF5EB] text-[#9A4B16]'
+                          }`}
+                        >
+                          {statusLabel}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-muted">
+                        {formatDhakaDateTime(q.created_at, lang)}
+                      </span>
+                    </div>
+                    <p className="text-sm text-text font-medium">{q.message}</p>
+                    {q.admin_reply ? (
+                      <div className="pt-1.5 border-t border-border/60 space-y-0.5">
+                        <p className="text-primary font-medium">
+                          {lang === 'bn' ? 'উত্তর:' : 'Reply:'} {q.admin_reply}
+                        </p>
+                        {q.replied_at && (
+                          <p className="text-[10px] text-muted">
+                            {formatDhakaDateTime(q.replied_at, lang)}
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                        <input
+                          type="text"
+                          placeholder={lang === 'bn' ? 'উত্তর লিখুন...' : 'Write a reply...'}
+                          value={adminReplyDrafts[q.id] ?? ''}
+                          onChange={(e) =>
+                            setAdminReplyDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
+                          }
+                          className="touch-target flex-1 px-3 py-2 rounded-[10px] border border-border bg-card text-xs"
+                        />
+                        <button
+                          type="button"
+                          disabled={busyKey !== null || !(adminReplyDrafts[q.id] || '').trim()}
+                          onClick={() =>
+                            void runAction(
+                              `reply-${q.id}`,
+                              async () => {
+                                await apiFetch(`/admin/questions/${q.id}/reply`, {
+                                  method: 'POST',
+                                  body: JSON.stringify({
+                                    reply: (adminReplyDrafts[q.id] || '').trim(),
+                                  }),
+                                });
+                                setAdminReplyDrafts((prev) => ({ ...prev, [q.id]: '' }));
+                              },
+                              lang === 'bn' ? 'উত্তর পাঠানো হয়েছে।' : 'Reply sent to supporter.'
+                            )
+                          }
+                          className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover disabled:opacity-50 transition"
+                        >
+                          {busyKey === `reply-${q.id}`
+                            ? lang === 'bn'
+                              ? 'পাঠানো হচ্ছে...'
+                              : 'Sending...'
+                            : lang === 'bn'
+                            ? 'উত্তর পাঠান'
+                            : 'Send Reply'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Ask a Question Modal */}
       {showAskModal && (
@@ -1099,7 +1525,7 @@ export function CaseDetailPage() {
                 className="w-4 h-4 mt-0.5 accent-primary"
               />
               <span>
-                I agree to protect the child&apos;s identity, never share private details publicly, and follow ShikkhaSetu&apos;s child safeguarding policy. *
+                I agree to protect the child&apos;s identity, never share private details publicly, and follow Alo Zatra&apos;s child safeguarding policy. *
               </span>
             </label>
 
@@ -1762,7 +2188,7 @@ export function CaseDetailPage() {
                   {ev.from_status ? `${ev.from_status} → ` : ''}
                   {ev.to_status}{' '}
                   <span className="text-xs font-normal text-muted">
-                    ({ev.actor_role} • {new Date(ev.created_at).toLocaleDateString()})
+                    ({ev.actor_role} • {formatDhakaDateTime(ev.created_at, lang)})
                   </span>
                 </p>
                 {ev.note && <p className="text-xs text-muted">{ev.note}</p>}
@@ -2045,22 +2471,59 @@ export function CaseDetailPage() {
                 onClick={() => {
                   const target = confirmPledge;
                   setConfirmPledge(null);
-                  void runAction(
-                    `pledge-${target.needId}`,
-                    async () => {
-                      await apiFetch(`/cases/${item.case_code}/pledges`, {
-                        method: 'POST',
-                        body: JSON.stringify({
-                          need_id: target.needId,
-                          amount: target.amount,
-                          months: target.months,
-                        }),
-                      });
+                  setPledgeErrors((prev) => {
+                    const next = { ...prev };
+                    delete next[target.needId];
+                    return next;
+                  });
+                  void (async () => {
+                    setActionErr(null);
+                    setActionMsg(null);
+                    setBusyKey(`pledge-${target.needId}`);
+                    try {
+                      const created = await apiFetch<{ amount: string | number }>(
+                        `/cases/${item.case_code}/pledges`,
+                        {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            need_id: target.needId,
+                            amount: target.amount,
+                            months: target.months,
+                          }),
+                        }
+                      );
+                      const added = Number(created?.amount ?? target.amount);
+                      // Clear inputs and update মোট প্রতিশ্রুতি immediately
                       setPledgeAmounts((prev) => ({ ...prev, [target.needId]: '' }));
                       setPledgeMonths((prev) => ({ ...prev, [target.needId]: '' }));
-                    },
-                    'প্রতিশ্রুতি সংরক্ষণ করা হয়েছে।'
-                  );
+                      setItem((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              needs: prev.needs.map((n) =>
+                                n.id === target.needId
+                                  ? {
+                                      ...n,
+                                      amount_pledged: String(Number(n.amount_pledged) + added),
+                                    }
+                                  : n
+                              ),
+                            }
+                          : prev
+                      );
+                      setActionMsg('প্রতিশ্রুতি সংরক্ষণ করা হয়েছে।');
+                      await loadAll();
+                    } catch (err) {
+                      const raw = err instanceof Error ? err.message : '';
+                      const bnErr = raw
+                        ? `প্রতিশ্রুতি সংরক্ষণ করা যায়নি: ${raw}`
+                        : 'প্রতিশ্রুতি সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।';
+                      setPledgeErrors((prev) => ({ ...prev, [target.needId]: bnErr }));
+                      setActionErr(bnErr);
+                    } finally {
+                      setBusyKey(null);
+                    }
+                  })();
                 }}
                 className="touch-target px-4 py-2 rounded-[10px] bg-primary text-white text-sm font-medium hover:bg-primary-hover disabled:opacity-60"
               >

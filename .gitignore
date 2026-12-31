@@ -1,9 +1,33 @@
-# Environment files
+# Environment files & credentials
 .env
 *.env
+.env.*
 !.env.example
+!**/.env.example
 backend/.env
 frontend/.env
+*secret*
+*credential*
+*service-account*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# SQL files & local dumps
+*.sql
+supabase/*.sql
+
+# Tests
+tests/
+**/tests/
+backend/tests/
+backend/pytest.ini
+pytest.ini
+test_*.py
+*_test.py
+*.test.*
+*.spec.*
 
 # Prompt files
 *prompt*.md

@@ -20,6 +20,7 @@ import { SupporterTrackCard, type TrackBundle } from '../components/SupporterTra
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
+import { formatDhakaDateTime } from '../lib/date';
 import { formatRefCode, getCaseDisplayLabel } from '../lib/caseLabel';
 import type {
   AttendanceRecord,
@@ -341,6 +342,18 @@ export function DashboardPage() {
       .slice(0, 6);
   }, [notifications, myCases]);
 
+  const latestRequestsByCase = useMemo(() => {
+    const seen = new Set<string>();
+    const latest: ResponsibilityRequest[] = [];
+    for (const r of myRequests) {
+      const key = r.case_code || r.case_id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      latest.push(r);
+    }
+    return latest;
+  }, [myRequests]);
+
   if (authLoading) {
     return (
       <div className="py-10">
@@ -426,18 +439,6 @@ export function DashboardPage() {
     }
   };
 
-  const latestRequestsByCase = useMemo(() => {
-    const seen = new Set<string>();
-    const latest: ResponsibilityRequest[] = [];
-    for (const r of myRequests) {
-      const key = r.case_code || r.case_id;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      latest.push(r);
-    }
-    return latest;
-  }, [myRequests]);
-
   const cancelRequest = async (caseCode: string) => {
     try {
       await apiFetch(`/cases/${caseCode}/responsibility/cancel`, { method: 'POST' });
@@ -507,51 +508,55 @@ export function DashboardPage() {
 
   return (
     <div className="py-8 pb-24 md:pb-10 space-y-6">
-      {/* Desktop Top Menu (large icon + label, no left sidebar) */}
-      <nav
-        aria-label="Dashboard navigation"
-        className={`hidden md:grid gap-3 ${
-          navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-5'
-        }`}
-      >
-        {navItems.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => selectTab(item.key)}
-            className={`touch-target flex items-center justify-center gap-2.5 px-4 py-3.5 rounded-2xl border text-sm font-semibold shadow-[0_1px_3px_rgba(23,32,29,0.05)] transition ${
-              tab === item.key
-                ? 'bg-primary text-white border-primary'
-                : 'bg-card border-border text-text hover:bg-soft hover:text-primary'
+      {/* Desktop Top Menu (Student & Supporter now use the main navbar + bottom bar) */}
+      {user.role !== 'family' && user.role !== 'supporter' && (
+        <>
+          <nav
+            aria-label="Dashboard navigation"
+            className={`hidden md:grid gap-3 ${
+              navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-5'
             }`}
           >
-            {item.icon}
-            <span>{item.label}</span>
-          </button>
-        ))}
-      </nav>
+            {navItems.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => selectTab(item.key)}
+                className={`touch-target flex items-center justify-center gap-2.5 px-4 py-3.5 rounded-2xl border text-sm font-semibold shadow-[0_1px_3px_rgba(23,32,29,0.05)] transition ${
+                  tab === item.key
+                    ? 'bg-primary text-white border-primary'
+                    : 'bg-card border-border text-text hover:bg-soft hover:text-primary'
+                }`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </nav>
 
-      {/* Mobile Bottom Bar */}
-      <nav
-        aria-label="Dashboard mobile navigation"
-        className={`md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-card px-2 py-1.5 grid gap-1 ${
-          navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-5'
-        }`}
-      >
-        {navItems.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => selectTab(item.key)}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-[10px] text-[11px] font-medium px-1 transition ${
-              tab === item.key ? 'bg-soft text-primary' : 'text-muted'
+          {/* Mobile Bottom Bar */}
+          <nav
+            aria-label="Dashboard mobile navigation"
+            className={`md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-card px-2 py-1.5 grid gap-1 ${
+              navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-5'
             }`}
           >
-            {item.icon}
-            <span className="truncate max-w-full">{item.label}</span>
-          </button>
-        ))}
-      </nav>
+            {navItems.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => selectTab(item.key)}
+                className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-[10px] text-[11px] font-medium px-1 transition ${
+                  tab === item.key ? 'bg-soft text-primary' : 'text-muted'
+                }`}
+              >
+                {item.icon}
+                <span className="truncate max-w-full">{item.label}</span>
+              </button>
+            ))}
+          </nav>
+        </>
+      )}
 
       {/* Main Panel */}
       <div className="w-full space-y-6">
@@ -636,8 +641,8 @@ export function DashboardPage() {
               </h1>
               <p className="text-xs text-muted mt-1">
                 {lang === 'bn'
-                  ? 'অ্যাডমিনের যাচাই বাকি। নিরাপত্তার জন্য এখানে শুধু কেস কোড, জেলা, শ্রেণি ও বাধা দেখানো হয়।'
-                  : 'Waiting for admin verification. Only case code, district, class, and barrier are shown; no actions are allowed.'}
+                  ? 'অ্যাডমিনের যাচাই বাকি। বিস্তারিত দেখতে যেকোনো কার্ডে ক্লিক করুন (ব্যক্তিগত তথ্য গোপন থাকবে এবং যাচাইয়ের পর সাহায্য করা যাবে)।'
+                  : 'Waiting for admin verification. Click any card to view details (private info stays hidden; actions unlock after verification).'}
               </p>
             </div>
 
@@ -650,9 +655,10 @@ export function DashboardPage() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {unverifiedCases.map((c) => (
-                  <article
+                  <Link
                     key={c.id}
-                    className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-2.5"
+                    to={`/cases/${c.case_code}`}
+                    className="block p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] hover:border-primary/50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition space-y-2.5"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -667,9 +673,9 @@ export function DashboardPage() {
                     </div>
                     <p className="text-xs text-muted">{barrierLabel(c.primary_barrier)}</p>
                     <p className="text-[11px] text-muted pt-1 border-t border-border">
-                      {lang === 'bn' ? 'অ্যাডমিনের যাচাই বাকি' : 'Awaiting admin verification'}
+                      {lang === 'bn' ? 'বিস্তারিত দেখতে ক্লিক করুন • যাচাই বাকি' : 'Click to view details • Awaiting verification'}
                     </p>
-                  </article>
+                  </Link>
                 ))}
               </div>
             )}
@@ -748,11 +754,17 @@ export function DashboardPage() {
                 {latestRequestsByCase.map((req) => (
                   <div
                     key={req.id}
-                    className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    className="p-5 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] hover:border-primary/40 transition flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
-                    <div className="space-y-1">
+                    <Link
+                      to={req.case_code ? `/cases/${req.case_code}` : '#'}
+                      onClick={(e) => {
+                        if (!req.case_code) e.preventDefault();
+                      }}
+                      className="flex-1 min-w-0 space-y-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
                       <div className="flex items-center gap-2.5">
-                        <span className="font-mono text-sm font-bold text-primary">
+                        <span className="font-mono text-sm font-bold text-primary underline">
                           {req.case_code || req.case_id}
                         </span>
                         <span
@@ -770,18 +782,28 @@ export function DashboardPage() {
                         </span>
                       </div>
                       <p className="text-xs text-muted">
-                        {req.duration_months} months
+                        {req.duration_months} {lang === 'bn' ? 'মাস' : 'months'}
                         {req.offered_monthly_amount
-                          ? ` • Offered: ৳${Number(req.offered_monthly_amount).toLocaleString()}/mo`
+                          ? ` • ${lang === 'bn' ? 'মাসিক' : 'Monthly'}: ৳${Number(req.offered_monthly_amount).toLocaleString()}`
                           : ''}
                         {req.offered_one_time_amount
-                          ? ` • ৳${Number(req.offered_one_time_amount).toLocaleString()} one-time`
+                          ? ` • ${lang === 'bn' ? 'এককালীন' : 'One-time'}: ৳${Number(req.offered_one_time_amount).toLocaleString()}`
+                          : ''}
+                        {(req.offered_amount || req.total_cost)
+                          ? ` • ${lang === 'bn' ? 'মোট' : 'Total'}: ৳${Number(req.offered_amount || req.total_cost || 0).toLocaleString()}`
                           : ''}
                         {req.status === 'proposed' && req.proposed_amount
-                          ? ` • Proposed total: ৳${Number(req.proposed_amount).toLocaleString()}`
+                          ? ` • ${lang === 'bn' ? 'প্রস্তাবিত মোট' : 'Proposed total'}: ৳${Number(req.proposed_amount).toLocaleString()}`
                           : ''}
                         {req.status === 'approved' && req.approved_amount
-                          ? ` • Approved total: ৳${Number(req.approved_amount).toLocaleString()}`
+                          ? ` • ${lang === 'bn' ? 'অনুমোদিত মোট' : 'Approved total'}: ৳${Number(req.approved_amount).toLocaleString()}`
+                          : ''}
+                      </p>
+                      <p className="text-[11px] text-muted">
+                        {lang === 'bn' ? 'জমার সময়:' : 'Submitted:'}{' '}
+                        {formatDhakaDateTime(req.created_at, lang)}
+                        {req.reviewed_at
+                          ? ` • ${lang === 'bn' ? 'সিদ্ধান্ত:' : 'Decision:'} ${formatDhakaDateTime(req.reviewed_at, lang)}`
                           : ''}
                       </p>
                       {req.proposal_note && req.status === 'proposed' && (
@@ -790,8 +812,16 @@ export function DashboardPage() {
                       {req.decision_reason && (
                         <p className="text-xs text-muted">{req.decision_reason}</p>
                       )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    </Link>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {req.case_code && (
+                        <Link
+                          to={`/cases/${req.case_code}`}
+                          className="touch-target inline-flex items-center px-3.5 py-2 rounded-[10px] border border-primary text-primary text-xs font-medium hover:bg-soft transition"
+                        >
+                          {lang === 'bn' ? 'কেস দেখুন' : 'Open case'}
+                        </Link>
+                      )}
                       {req.status === 'proposed' && req.case_code && (
                         <>
                           <button

@@ -74,6 +74,20 @@ def record_attendance(
             detail="Only the approved responsible supporter or admin can submit attendance",
         )
 
+    import re
+
+    if not re.match(r"^\d{4}-(0[1-9]|1[0-2])$", month):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="মাসের ফরম্যাট YYYY-MM হতে হবে।",
+        )
+    current_month = datetime.now(timezone.utc).strftime("%Y-%m")
+    if month > current_month:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="ভবিষ্যতের মাসের উপস্থিতি জমা দেওয়া যাবে না।",
+        )
+
     if days_open <= 0 or days_open > 31 or days_present < 0 or days_present > days_open:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

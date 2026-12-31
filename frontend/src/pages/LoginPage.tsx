@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { CheckCircle2, Lock, ShieldCheck, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
+import { renderGoogleButton } from '../lib/googleAuth';
+import { translateBackendMessage } from '../lib/i18nHelper';
 import type { UserRole } from '../types';
 
 declare global {
@@ -27,6 +29,38 @@ export function LoginPage() {
   const { t, lang } = useApp();
   const { login, demoLogin, googleLogin } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const navState = (location.state as { from?: string; toast?: string } | null) ?? null;
+
+  const [toast, setToast] = useState<string | null>(navState?.toast ?? null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (navState?.toast) {
+      setToast(navState.toast);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = window.setTimeout(() => setToast(null), 5000);
+    }
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, [navState?.toast]);
+
+  const redirectAfterLogin = (role: UserRole) => {
+    const from = navState?.from;
+    const defaultDest = role === 'admin' ? '/admin' : '/dashboard';
+    if (!from) {
+      navigate(defaultDest);
+      return;
+    }
+    const allowed =
+      (from.startsWith('/apply') && (role === 'family' || role === 'admin')) ||
+      (from.startsWith('/report') && (role === 'family' || role === 'admin')) ||
+      (from.startsWith('/cases') && (role === 'supporter' || role === 'admin')) ||
+      from.startsWith('/how-it-works') ||
+      from.startsWith('/dashboard');
+    navigate(allowed ? from : defaultDest);
+  };
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -49,7 +83,7 @@ export function LoginPage() {
     try {
       const res = await googleLogin({ id_token: credential });
       if (res.status === 'authenticated' && res.user) {
-        navigate(res.user.role === 'admin' ? '/admin' : '/dashboard');
+        redirectAfterLogin(res.user.role);
       } else if (res.status === 'needs_role') {
         setPendingGoogleToken(credential);
         setGoogleEmail(res.email || null);
@@ -74,40 +108,12 @@ export function LoginPage() {
 
   useEffect(() => {
     if (!GOOGLE_CLIENT_ID || !googleBtnRef.current) return;
-
-    const initButton = () => {
-      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: (resp) => {
-          if (resp.credential) void handleGoogleCredential(resp.credential);
-        },
-      });
-      googleBtnRef.current.innerHTML = '';
-      window.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: 'outline',
-        size: 'large',
-        width: 320,
-        text: 'continue_with',
-      });
-    };
-
-    if (window.google?.accounts?.id) {
-      initButton();
-      return;
-    }
-
-    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
-    if (existing) {
-      existing.addEventListener('load', initButton);
-      return () => existing.removeEventListener('load', initButton);
-    }
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    script.onload = initButton;
-    document.head.appendChild(script);
+    return renderGoogleButton(
+      googleBtnRef.current,
+      GOOGLE_CLIENT_ID,
+      (cred) => void handleGoogleCredential(cred),
+      { width: 320, text: 'continue_with' }
+    );
   }, []);
 
   const handleCompleteGoogleRole = async () => {
@@ -117,7 +123,7 @@ export function LoginPage() {
     try {
       const res = await googleLogin({ id_token: pendingGoogleToken, role: googleRole });
       if (res.status === 'authenticated' && res.user) {
-        navigate(res.user.role === 'admin' ? '/admin' : '/dashboard');
+        redirectAfterLogin(res.user.role);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'গুগল নিবন্ধন ব্যর্থ হয়েছে।');
@@ -137,7 +143,7 @@ export function LoginPage() {
         password: googleLinkPassword,
       });
       if (res.status === 'authenticated' && res.user) {
-        navigate(res.user.role === 'admin' ? '/admin' : '/dashboard');
+        redirectAfterLogin(res.user.role);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'পাসওয়ার্ড ভুল হয়েছে।');
@@ -152,7 +158,7 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const loggedIn = await login(email, password);
-      navigate(loggedIn.role === 'admin' ? '/admin' : '/dashboard');
+      redirectAfterLogin(loggedIn.role);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'ইমেইল অথবা পাসওয়ার্ড ভুল হয়েছে।'
@@ -167,7 +173,7 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const loggedIn = await demoLogin(role);
-      navigate(loggedIn.role === 'admin' ? '/admin' : '/dashboard');
+      redirectAfterLogin(loggedIn.role);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'ডেমো লগইন ব্যর্থ হয়েছে।');
     } finally {
@@ -177,6 +183,23 @@ export function LoginPage() {
 
   return (
     <div className="py-12">
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="toast-slide-in fixed top-20 right-4 z-50 max-w-sm p-4 rounded-2xl border border-primary/40 bg-card shadow-xl flex items-start gap-3 text-sm text-text"
+        >
+          <span className="flex-1 font-medium leading-snug">{translateBackendMessage(toast, lang)}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
+            className="text-muted hover:text-text shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
         {/* Left column: What ShikkhaSetu does in 3 short points */}
         <section className="p-8 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-6">
@@ -246,7 +269,7 @@ export function LoginPage() {
                 role="alert"
                 className="mb-4 p-3 rounded-xl border border-[#F5C2C2] bg-[#FDECEC] text-[#8F2424] text-sm"
               >
-                {error}
+                {translateBackendMessage(error, lang)}
               </div>
             )}
 
