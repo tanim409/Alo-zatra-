@@ -99,11 +99,11 @@ ON CONFLICT (code) DO NOTHING;
 
 -- 4. Demo Users (is_demo = true, one per role; password: DemoPassword123!)
 INSERT INTO users (id, email, password_hash, full_name, role, status, organization_name, phone, district, verification_note, is_demo, created_at, updated_at) VALUES
-  ('11111111-1111-1111-1111-111111111111', 'family.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Rahima Begum (Demo)', 'family', 'verified', NULL, '+8801000000001', 'dhaka', 'Demo family/helper account', true, NOW(), NOW()),
-  ('22222222-2222-2222-2222-222222222222', 'supporter.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Alo Foundation (Demo)', 'supporter', 'verified', 'Alo Education Trust', '+8801000000002', 'dhaka', 'Simulated verification for demo', true, NOW(), NOW()),
-  ('33333333-3333-3333-3333-333333333333', 'school.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Mirpur Model Govt. Primary School (Demo)', 'school', 'verified', 'Mirpur Model Govt. Primary School', '+8801000000003', 'dhaka', 'Simulated school verification for demo', true, NOW(), NOW()),
-  ('44444444-4444-4444-4444-444444444444', 'admin.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'ShikkhaSetu Admin (Demo)', 'admin', 'verified', 'ShikkhaSetu Core', '+8801000000004', 'dhaka', 'System administrator', true, NOW(), NOW()),
-  ('55555555-5555-5555-5555-555555555555', 'school2.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Chattogram Ideal Primary School (Demo)', 'school', 'verified', 'Chattogram Ideal Primary School', '+8801000000005', 'chattogram', 'Simulated secondary school for transfer demo', false, NOW(), NOW())
+  ('11111111-1111-1111-1111-111111111111', 'family.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Rahima Begum', 'family', 'verified', NULL, '+8801000000001', 'dhaka', 'Verified family/helper account', true, NOW(), NOW()),
+  ('22222222-2222-2222-2222-222222222222', 'supporter.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Alo Foundation', 'supporter', 'verified', 'Alo Education Trust', '+8801000000002', 'dhaka', 'Verified account', true, NOW(), NOW()),
+  ('33333333-3333-3333-3333-333333333333', 'school.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Mirpur Model Govt. Primary School', 'school', 'verified', 'Mirpur Model Govt. Primary School', '+8801000000003', 'dhaka', 'Verified school', true, NOW(), NOW()),
+  ('44444444-4444-4444-4444-444444444444', 'admin.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'ShikkhaSetu Admin', 'admin', 'verified', 'ShikkhaSetu Core', '+8801000000004', 'dhaka', 'System administrator', true, NOW(), NOW()),
+  ('55555555-5555-5555-5555-555555555555', 'school2.demo@shikkhasetu.org', '$2b$12$7Uwxv.r3fnm3AX4QJF3O8u8NQq8PH0kBgLnCw./ayeg3d2LXCBgJG', 'Chattogram Ideal Primary School', 'school', 'verified', 'Chattogram Ideal Primary School', '+8801000000005', 'chattogram', 'Verified school', false, NOW(), NOW())
 ON CONFLICT (email) DO NOTHING;
 
 -- 5. Synthetic Demo Cases (covering every status)
@@ -118,8 +118,8 @@ INSERT INTO cases (
   -- Case 1: verified (waiting for supporter, > 7 days old for F14 unclaimed alert)
   (
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1', 'SS-2026-0001', '11111111-1111-1111-1111-111111111111', 'verified', 'Verified by local school representative',
-    'Tanvir Hasan (Synthetic)', 9, 'boy', 'dhaka', 'Mirpur', 'Block C, Mirpur-11, Dhaka', 'Karim Mia', '+8801000000101', NULL,
-    false, NULL, 'Class 3', 'Synthetic demo case: child stopped attending after family moved for work.', 'cost', '["cost", "school_far"]'::jsonb,
+    'Tanvir Hasan', 9, 'boy', 'dhaka', 'Mirpur', 'Block C, Mirpur-11, Dhaka', 'Karim Mia', '+8801000000101', NULL,
+    false, NULL, 'Class 3', 'child stopped attending after family moved for work.', 'cost', '["cost", "school_far"]'::jsonb,
     true, 'demo_hmac_0001_synthetic_only', '4321', NULL, NULL,
     NULL, 'none', NULL, false, false,
     '33333333-3333-3333-3333-333333333333', NOW() - INTERVAL '9 days', NOW() - INTERVAL '10 days', NOW() - INTERVAL '9 days'
@@ -127,8 +127,8 @@ INSERT INTO cases (
   -- Case 2: verified + child_working + temp_id (no certificate)
   (
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2', 'SS-2026-0002', '11111111-1111-1111-1111-111111111111', 'verified', 'Verified via community outreach',
-    'Mina Akter (Synthetic)', 11, 'girl', 'dhaka', 'Kamrangirchar', 'Ward 56, Kamrangirchar, Dhaka', 'Salma Khatun', '+8801000000102', NULL,
-    false, NULL, 'Class 5', 'Synthetic demo case: child helps in family tea stall; needs food support to return to school.', 'child_working', '["child_working", "no_certificate"]'::jsonb,
+    'Mina Akter', 11, 'girl', 'dhaka', 'Kamrangirchar', 'Ward 56, Kamrangirchar, Dhaka', 'Salma Khatun', '+8801000000102', NULL,
+    false, NULL, 'Class 5', 'child helps in family tea stall; needs food support to return to school.', 'child_working', '["child_working", "no_certificate"]'::jsonb,
     false, NULL, NULL, 'TMP-2026-0002', NULL,
     NULL, 'none', NULL, false, false,
     '44444444-4444-4444-4444-444444444444', NOW() - INTERVAL '3 days', NOW() - INTERVAL '4 days', NOW() - INTERVAL '3 days'
@@ -136,8 +136,8 @@ INSERT INTO cases (
   -- Case 3: accepted (responsible supporter approved, awaiting admission)
   (
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3', 'SS-2026-0003', '11111111-1111-1111-1111-111111111111', 'accepted', 'Responsibility approved for Alo Education Trust',
-    'Rafiul Islam (Synthetic)', 8, 'boy', 'dhaka', 'Mirpur', 'Section 6, Mirpur, Dhaka', 'Jamal Uddin', '+8801000000103', NULL,
-    false, 'Mirpur Model Govt. Primary School (Demo)', 'Class 2', 'Synthetic demo case: supporter assigned, school admission in progress.', 'cost', '["cost"]'::jsonb,
+    'Rafiul Islam', 8, 'boy', 'dhaka', 'Mirpur', 'Section 6, Mirpur, Dhaka', 'Jamal Uddin', '+8801000000103', NULL,
+    false, 'Mirpur Model Govt. Primary School', 'Class 2', 'supporter assigned, school admission in progress.', 'cost', '["cost"]'::jsonb,
     true, 'demo_hmac_0003_synthetic_only', '8765', NULL, NULL,
     '22222222-2222-2222-2222-222222222222', 'approved', '33333333-3333-3333-3333-333333333333', false, false,
     '33333333-3333-3333-3333-333333333333', NOW() - INTERVAL '6 days', NOW() - INTERVAL '7 days', NOW() - INTERVAL '2 days'
@@ -145,8 +145,8 @@ INSERT INTO cases (
   -- Case 4: admitted (with low attendance < 75% for F9/F11 demo!)
   (
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa4', 'SS-2026-0004', '11111111-1111-1111-1111-111111111111', 'admitted', 'Admitted to Mirpur Model Govt. Primary School',
-    'Sumaiya Khatun (Synthetic)', 10, 'girl', 'dhaka', 'Mirpur', 'Section 2, Mirpur, Dhaka', 'Nargis Begum', '+8801000000104', NULL,
-    true, 'Mirpur Model Govt. Primary School (Demo)', 'Class 4', 'Synthetic demo case: child admitted and receiving monthly food support.', 'child_working', '["child_working", "cost"]'::jsonb,
+    'Sumaiya Khatun', 10, 'girl', 'dhaka', 'Mirpur', 'Section 2, Mirpur, Dhaka', 'Nargis Begum', '+8801000000104', NULL,
+    true, 'Mirpur Model Govt. Primary School', 'Class 4', 'child admitted and receiving monthly food support.', 'child_working', '["child_working", "cost"]'::jsonb,
     true, 'demo_hmac_0004_synthetic_only', '2468', NULL, NULL,
     '22222222-2222-2222-2222-222222222222', 'approved', '33333333-3333-3333-3333-333333333333', true, false,
     '33333333-3333-3333-3333-333333333333', NOW() - INTERVAL '45 days', NOW() - INTERVAL '50 days', NOW() - INTERVAL '1 day'
@@ -154,8 +154,8 @@ INSERT INTO cases (
   -- Case 5: fees_paid
   (
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa5', 'SS-2026-0005', '11111111-1111-1111-1111-111111111111', 'fees_paid', 'Admission and term fees confirmed by school',
-    'Nabil Ahmed (Synthetic)', 7, 'boy', 'gazipur', 'Tongi', 'Station Road, Tongi, Gazipur', 'Farida Yasmin', '+8801000000105', NULL,
-    true, 'Mirpur Model Govt. Primary School (Demo)', 'Class 1', 'Synthetic demo case: enrolled and fees paid.', 'school_far', '["school_far"]'::jsonb,
+    'Nabil Ahmed', 7, 'boy', 'gazipur', 'Tongi', 'Station Road, Tongi, Gazipur', 'Farida Yasmin', '+8801000000105', NULL,
+    true, 'Mirpur Model Govt. Primary School', 'Class 1', 'enrolled and fees paid.', 'school_far', '["school_far"]'::jsonb,
     true, 'demo_hmac_0005_synthetic_only', '1357', NULL, NULL,
     '22222222-2222-2222-2222-222222222222', 'approved', '33333333-3333-3333-3333-333333333333', true, true,
     '44444444-4444-4444-4444-444444444444', NOW() - INTERVAL '30 days', NOW() - INTERVAL '35 days', NOW() - INTERVAL '5 days'
@@ -163,8 +163,8 @@ INSERT INTO cases (
   -- Case 6: completed
   (
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa6', 'SS-2026-0006', '11111111-1111-1111-1111-111111111111', 'completed', 'Annual school transition completed successfully',
-    'Farhana Yasmin (Synthetic)', 12, 'girl', 'chattogram', 'Kotwali', 'Anderkilla, Chattogram', 'Rezaul Karim', '+8801000000106', NULL,
-    true, 'Chattogram Ideal Primary School (Demo)', 'Class 6', 'Synthetic demo case: completed primary transition.', 'family_unwilling', '["family_unwilling"]'::jsonb,
+    'Farhana Yasmin', 12, 'girl', 'chattogram', 'Kotwali', 'Anderkilla, Chattogram', 'Rezaul Karim', '+8801000000106', NULL,
+    true, 'Chattogram Ideal Primary School', 'Class 6', 'completed primary transition.', 'family_unwilling', '["family_unwilling"]'::jsonb,
     true, 'demo_hmac_0006_synthetic_only', '9876', NULL, NULL,
     '22222222-2222-2222-2222-222222222222', 'approved', '55555555-5555-5555-5555-555555555555', true, true,
     '44444444-4444-4444-4444-444444444444', NOW() - INTERVAL '90 days', NOW() - INTERVAL '95 days', NOW() - INTERVAL '10 days'
@@ -172,8 +172,8 @@ INSERT INTO cases (
   -- Case 7: submitted (awaiting verification)
   (
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa7', 'SS-2026-0007', '11111111-1111-1111-1111-111111111111', 'submitted', NULL,
-    'Sajib Roy (Synthetic)', 9, 'boy', 'rajshahi', 'Boalia', 'Shaheb Bazar, Rajshahi', 'Bimal Roy', '+8801000000107', NULL,
-    false, NULL, 'Class 3', 'Synthetic demo case: newly submitted, waiting for verification.', 'cost', '["cost"]'::jsonb,
+    'Sajib Roy', 9, 'boy', 'rajshahi', 'Boalia', 'Shaheb Bazar, Rajshahi', 'Bimal Roy', '+8801000000107', NULL,
+    false, NULL, 'Class 3', 'newly submitted, waiting for verification.', 'cost', '["cost"]'::jsonb,
     false, NULL, NULL, 'TMP-2026-0007', NULL,
     NULL, 'none', NULL, false, false,
     NULL, NULL, NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day'
@@ -181,8 +181,8 @@ INSERT INTO cases (
   -- Case 8: rejected
   (
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa8', 'SS-2026-0008', '11111111-1111-1111-1111-111111111111', 'rejected', 'Incomplete guardian verification during phone check',
-    'Imran Hossain (Synthetic)', 10, 'boy', 'khulna', 'Sonadanga', 'Sonadanga R/A, Khulna', 'Anwar Hossain', '+8801000000108', NULL,
-    false, NULL, 'Class 4', 'Synthetic demo case: rejected during verification.', 'other', '["other"]'::jsonb,
+    'Imran Hossain', 10, 'boy', 'khulna', 'Sonadanga', 'Sonadanga R/A, Khulna', 'Anwar Hossain', '+8801000000108', NULL,
+    false, NULL, 'Class 4', 'rejected during verification.', 'other', '["other"]'::jsonb,
     false, NULL, NULL, 'TMP-2026-0008', NULL,
     NULL, 'none', NULL, false, false,
     '44444444-4444-4444-4444-444444444444', NOW() - INTERVAL '12 days', NOW() - INTERVAL '14 days', NOW() - INTERVAL '12 days'
@@ -190,8 +190,8 @@ INSERT INTO cases (
   -- Case 9: withdrawn
   (
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa9', 'SS-2026-0009', '11111111-1111-1111-1111-111111111111', 'withdrawn', 'Family withdrew application after relocating',
-    'Nusrat Jahan (Synthetic)', 8, 'girl', 'sylhet', 'Kotwali', 'Zindabazar, Sylhet', 'Mizanur Rahman', '+8801000000109', NULL,
-    false, NULL, 'Class 2', 'Synthetic demo case: withdrawn by family.', 'school_far', '["school_far"]'::jsonb,
+    'Nusrat Jahan', 8, 'girl', 'sylhet', 'Kotwali', 'Zindabazar, Sylhet', 'Mizanur Rahman', '+8801000000109', NULL,
+    false, NULL, 'Class 2', 'withdrawn by family.', 'school_far', '["school_far"]'::jsonb,
     false, NULL, NULL, 'TMP-2026-0009', NULL,
     NULL, 'none', NULL, false, false,
     NULL, NULL, NOW() - INTERVAL '20 days', NOW() - INTERVAL '18 days'
@@ -244,7 +244,7 @@ ON CONFLICT (case_id, month) DO NOTHING;
 
 -- 11. Sample Child Report (F13)
 INSERT INTO child_reports (id, reporter_id, district, area, description, status, created_at) VALUES
-  ('13131313-1313-1313-1313-131313131311', '11111111-1111-1111-1111-111111111111', 'dhaka', 'Near Mirpur-10 Bus Stand (Synthetic)', 'Synthetic report: child around age 9 seen selling water bottles during school hours.', 'open', NOW() - INTERVAL '2 days')
+  ('13131313-1313-1313-1313-131313131311', '11111111-1111-1111-1111-111111111111', 'dhaka', 'Near Mirpur-10 Bus Stand', 'child around age 9 seen selling water bottles during school hours.', 'open', NOW() - INTERVAL '2 days')
 ON CONFLICT (id) DO NOTHING;
 
 -- 12. Sample Notification
@@ -260,11 +260,11 @@ UPDATE cases SET
     WHEN case_code = 'SS-2026-0002' THEN 'Working part-time at a local tea stall'
     WHEN case_code = 'SS-2026-0003' THEN 'Preparing for Class 2 admission'
     WHEN case_code = 'SS-2026-0004' THEN 'Enrolled in Class 4, attending with food support'
-    ELSE 'Synthetic demo situation'
+    ELSE 'Out of school and awaiting support'
   END,
   daily_work_type = CASE WHEN primary_barrier = 'child_working' THEN 'Tea stall & light errands' ELSE 'None' END,
   daily_work_hours = CASE WHEN primary_barrier = 'child_working' THEN 5 ELSE 0 END,
-  workplace_name = CASE WHEN primary_barrier = 'child_working' THEN 'Kamrangirchar Corner Tea Stall (Synthetic)' ELSE NULL END,
+  workplace_name = CASE WHEN primary_barrier = 'child_working' THEN 'Kamrangirchar Corner Tea Stall' ELSE NULL END,
   family_situation = 'Low-income single-earner household',
   reason_not_attending = CASE
     WHEN primary_barrier = 'child_working' THEN 'Family relies on child earnings for daily food'
