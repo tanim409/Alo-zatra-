@@ -195,6 +195,14 @@ def list_transfers(db: Session, case_code: str) -> list[CaseTransfer]:
     )
 
 
+def list_all_transfers_admin(db: Session) -> list[CaseTransfer]:
+    return list(
+        db.scalars(
+            select(CaseTransfer).order_by(CaseTransfer.created_at.desc()).limit(100)
+        ).all()
+    )
+
+
 def review_transfer(
     db: Session, admin: User, transfer_id: uuid.UUID, req: TransferReviewRequest
 ) -> CaseTransfer:

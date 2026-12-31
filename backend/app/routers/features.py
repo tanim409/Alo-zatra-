@@ -162,6 +162,14 @@ def list_transfers(
     return attendance_service.list_transfers(db, case_code)
 
 
+@router.get("/admin/transfers", response_model=list[TransferOut])
+def list_all_transfers_admin(
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return attendance_service.list_all_transfers_admin(db)
+
+
 @router.post("/admin/transfers/{transfer_id}/review", response_model=TransferOut)
 def review_transfer(
     transfer_id: uuid.UUID,

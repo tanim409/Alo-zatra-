@@ -224,6 +224,16 @@ class ResponsibilityRequest(Base):
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
     )
 
+    __table_args__ = (
+        Index(
+            "uq_resp_req_one_pending_per_supporter_case",
+            "case_id",
+            "supporter_id",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
+    )
+
 
 class CaseStatusEvent(Base):
     __tablename__ = "case_status_events"

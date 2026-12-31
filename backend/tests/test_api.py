@@ -393,3 +393,90 @@ def test_unclaimed_case_alert_and_transfer(client: TestClient, db_session: Sessi
     r_old_school = client.get(f"/cases/{admitted.case_code}", headers=school1_headers).json()
     assert r_old_school["visibility_level"] == "verified_supporter"
     assert "child_name" not in r_old_school
+
+
+def test_supporter_request_admin_sees_approves_supporter_sees_private_details(
+    client: TestClient,
+):
+    family_headers = _login(client, "family@test.org")
+    school_headers = _login(client, "school@test.org")
+    supporter_headers = _login(client, "supporter@test.org")
+    admin_headers = _login(client, "admin@test.org")
+
+    # Family submits a case with private details
+    created = client.post(
+        "/cases",
+        json={
+            "child_name": "Nadia Akter",
+            "age": 8,
+            "gender": "girl",
+            "district": "dhaka",
+            "upazila": "Dhanmondi",
+            "address": "Lane 4, Dhanmondi, Dhaka",
+            "guardian_phone": "+8801711000222",
+            "school_name": "Dhanmondi Govt Primary",
+            "workplace_name": "Dhanmondi Tea Corner",
+            "target_class": "Class 2",
+            "primary_barrier": "child_working",
+            "barriers": ["child_working"],
+            "has_birth_certificate": False,
+        },
+        headers=family_headers,
+    )
+    assert created.status_code == 201
+    case_code = created.json()["case_code"]
+
+    # School verifies case
+    ver = client.post(
+        f"/cases/{case_code}/verify",
+        json={"decision": "verify", "note": "Verified", "story_pii_checked": True},
+        headers=school_headers,
+    )
+    assert ver.status_code == 200
+
+    # Before approval, supporter cannot see private details
+    before = client.get(f"/cases/{case_code}", headers=supporter_headers).json()
+    assert before["visibility_level"] == "verified_supporter"
+    assert "child_name" not in before
+    assert "guardian_phone" not in before
+    assert "workplace_name" not in before
+
+    # Supporter submits responsibility request
+    req = client.post(
+        f"/cases/{case_code}/responsibility",
+        json={
+            "full_name": "Alo Supporter",
+            "phone": "+8801800000111",
+            "occupation_or_org": "Alo Trust",
+            "support_type": "full",
+            "duration_months": 12,
+            "privacy_consent": True,
+        },
+        headers=supporter_headers,
+    )
+    assert req.status_code == 201
+    req_id = req.json()["id"]
+
+    # Admin sees it in live pending queue
+    admin_queue = client.get(
+        "/admin/responsibility-requests?status=pending", headers=admin_headers
+    ).json()
+    assert any(r["id"] == req_id and r["full_name"] == "Alo Supporter" for r in admin_queue)
+
+    # Admin approves it
+    app_resp = client.post(
+        f"/admin/responsibility-requests/{req_id}/review",
+        json={"decision": "approve", "note": "Approved"},
+        headers=admin_headers,
+    )
+    assert app_resp.status_code == 200
+    assert app_resp.json()["status"] == "approved"
+
+    # Supporter can now see private details
+    after = client.get(f"/cases/{case_code}", headers=supporter_headers).json()
+    assert after["visibility_level"] == "approved_identity"
+    assert after["child_name"] == "Nadia Akter"
+    assert after["guardian_phone"] == "+8801711000222"
+    assert after["address"] == "Lane 4, Dhanmondi, Dhaka"
+    assert after["school_name"] == "Dhanmondi Govt Primary"
+    assert after["workplace_name"] == "Dhanmondi Tea Corner"

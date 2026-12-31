@@ -196,9 +196,9 @@ export function DashboardPage() {
     setSearchParams({ tab: next });
   };
 
-  const loadData = async () => {
+  const loadData = async (silent = false) => {
     if (!user) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const [pub, mine, notifs] = await Promise.all([
@@ -222,12 +222,19 @@ export function DashboardPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : t.errorGeneric);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     void loadData();
+    const onFocus = () => void loadData(true);
+    window.addEventListener('focus', onFocus);
+    const timer = window.setInterval(() => void loadData(true), 15000);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.clearInterval(timer);
+    };
   }, [user?.id]);
 
   const filteredCases = useMemo(() => {
@@ -246,55 +253,77 @@ export function DashboardPage() {
 
   const needsActionList = useMemo(() => {
     if (!user) return [];
-    if (user.role === 'family') {
-      return myCases.slice(0, 5).map((c) => ({
-        caseItem: c,
-        nextLine:
-          c.status === 'submitted'
+    const nextStepFor = (c: CaseItem): string => {
+      switch (c.status) {
+        case 'submitted':
+          return user.role === 'family'
             ? lang === 'bn'
               ? 'যাচাইয়ের অপেক্ষায় আছে'
               : 'Waiting for school or NGO verification'
-            : c.status === 'verified'
-            ? lang === 'bn'
-              ? 'সহায়তাকারীর অপেক্ষায় আছে'
-              : 'Verified and waiting for a supporter'
             : lang === 'bn'
-            ? 'কেসের অগ্রগতি দেখুন'
-            : 'Review latest status and updates',
-      }));
-    }
-    if (user.role === 'supporter') {
-      const source = queue.length > 0 ? queue : allCases.filter((c) => c.status === 'verified');
-      return source.slice(0, 5).map((c) => ({
-        caseItem: c,
-        nextLine:
-          c.status === 'submitted'
-            ? lang === 'bn'
-              ? 'যাচাই প্রয়োজন'
-              : 'Needs verification review'
-            : lang === 'bn'
-            ? 'সহায়তা বা দায়িত্ব গ্রহণের জন্য প্রস্তুত'
-            : 'Ready for item pledge or responsibility request',
-      }));
-    }
-    // school
-    const source = [...queue, ...myCases];
-    return source.slice(0, 5).map((c) => ({
-      caseItem: c,
-      nextLine:
-        c.status === 'submitted'
-          ? lang === 'bn'
             ? 'যাচাই প্রয়োজন'
-            : 'Pending school verification'
-          : c.status === 'accepted'
-          ? lang === 'bn'
-            ? 'ভর্তি নিশ্চিত করুন'
-            : 'Confirm student admission'
-          : lang === 'bn'
-          ? 'মাসিক উপস্থিতি ও ফি আপডেট করুন'
-          : 'Update monthly attendance or fee receipt',
-    }));
+            : 'Needs verification review';
+        case 'verified':
+          return user.role === 'supporter'
+            ? lang === 'bn'
+              ? 'সহায়তা বা দায়িত্ব গ্রহণের জন্য প্রস্তুত'
+              : 'Ready for item pledge or responsibility request'
+            : lang === 'bn'
+            ? 'সহায়তাকারীর অপেক্ষায় আছে'
+            : 'Verified and waiting for a supporter';
+        case 'accepted':
+          return user.role === 'school' || user.role === 'admin'
+            ? lang === 'bn'
+              ? 'ভর্তি নিশ্চিত করুন'
+              : 'Confirm student admission'
+            : lang === 'bn'
+            ? 'স্কুল ভর্তির প্রক্রিয়া চলছে'
+            : 'Awaiting school admission confirmation';
+        case 'admitted':
+          return user.role === 'school' || user.role === 'admin'
+            ? lang === 'bn'
+              ? 'ফি প্রাপ্তি ও উপস্থিতি আপডেট করুন'
+              : 'Confirm fee receipt or enter monthly attendance'
+            : lang === 'bn'
+            ? 'ভর্তি সম্পন্ন — মাসিক উপস্থিতি চলমান'
+            : 'Admitted — monthly attendance tracking active';
+        case 'fees_paid':
+          return user.role === 'school' || user.role === 'admin'
+            ? lang === 'bn'
+              ? 'উপস্থিতি আপডেট করুন বা সম্পন্ন করুন'
+              : 'Enter attendance or mark case completed'
+            : lang === 'bn'
+            ? 'ফি পরিশোধিত — উপস্থিতি চলমান'
+            : 'Fees paid — attendance tracking active';
+        default:
+          return lang === 'bn' ? 'বিস্তারিত দেখুন' : 'View case details';
+      }
+    };
+
+    const rawSource =
+      user.role === 'family'
+        ? myCases
+        : user.role === 'supporter'
+        ? [...queue, ...myCases, ...allCases.filter((c) => c.status === 'verified')]
+        : [...queue, ...myCases];
+
+    const seen = new Set<string>();
+    const unique: { caseItem: CaseItem; nextLine: string }[] = [];
+    for (const c of rawSource) {
+      if (seen.has(c.id)) continue;
+      if (['completed', 'rejected', 'withdrawn'].includes(c.status)) continue;
+      seen.add(c.id);
+      unique.push({ caseItem: c, nextLine: nextStepFor(c) });
+      if (unique.length >= 5) break;
+    }
+    return unique;
   }, [user, myCases, queue, allCases, lang]);
+
+  const activeCases = useMemo(
+    () =>
+      allCases.filter((c) => !['rejected', 'withdrawn', 'completed'].includes(c.status)),
+    [allCases]
+  );
 
   const recentActivity = useMemo(() => {
     const items: { id: string; title: string; meta: string; time: string }[] = [];
@@ -694,19 +723,19 @@ export function DashboardPage() {
                       {t.viewAllCases}
                     </button>
                   </div>
-                  {allCases.length === 0 ? (
+                  {activeCases.length === 0 ? (
                     <FriendlyEmpty
                       message={
                         lang === 'bn'
-                          ? 'এখনো কোনো যাচাইকৃত কেস নেই।'
-                          : 'No verified cases available yet.'
+                          ? 'এখনো কোনো সক্রিয় কেস নেই।'
+                          : 'No active cases available yet.'
                       }
                       buttonLabel={lang === 'bn' ? 'আবেদন করুন' : 'Apply for a child'}
                       onAction={() => selectTab('apply')}
                     />
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                      {allCases.slice(0, 6).map((c) => (
+                      {activeCases.slice(0, 6).map((c) => (
                         <DashboardCaseCard key={c.id} item={c} />
                       ))}
                     </div>

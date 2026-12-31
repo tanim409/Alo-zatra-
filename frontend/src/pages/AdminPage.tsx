@@ -8,6 +8,7 @@ import { apiFetch } from '../lib/api';
 import type {
   CaseItem,
   CaseQuestion,
+  CaseTransfer,
   ChildReport,
   IdentityAuditLog,
   ResponsibilityRequest,
@@ -25,18 +26,19 @@ export function AdminConsole() {
   const [auditLogs, setAuditLogs] = useState<IdentityAuditLog[]>([]);
   const [reports, setReports] = useState<ChildReport[]>([]);
   const [questions, setQuestions] = useState<CaseQuestion[]>([]);
+  const [transfers, setTransfers] = useState<CaseTransfer[]>([]);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [respReasons, setRespReasons] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [verifyNote, setVerifyNote] = useState('Verified after document & community check');
 
-  const loadAdminData = async () => {
+  const loadAdminData = async (silent = false) => {
     if (!user || user.role !== 'admin') return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError(null);
     try {
-      const [q, unc, rr, us, logs, reps, qs] = await Promise.all([
+      const [q, unc, rr, us, logs, reps, qs, trs] = await Promise.all([
         apiFetch<CaseItem[]>('/cases/queue'),
         apiFetch<CaseItem[]>('/admin/unclaimed-cases'),
         apiFetch<ResponsibilityRequest[]>('/admin/responsibility-requests?status=pending'),
@@ -44,6 +46,7 @@ export function AdminConsole() {
         apiFetch<IdentityAuditLog[]>('/admin/audit-logs'),
         apiFetch<ChildReport[]>('/reports'),
         apiFetch<CaseQuestion[]>('/admin/questions'),
+        apiFetch<CaseTransfer[]>('/admin/transfers'),
       ]);
       setQueue(q);
       setUnclaimed(unc);
@@ -52,15 +55,23 @@ export function AdminConsole() {
       setAuditLogs(logs);
       setReports(reps);
       setQuestions(qs);
+      setTransfers(trs);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin console');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     void loadAdminData();
+    const onFocus = () => void loadAdminData(true);
+    window.addEventListener('focus', onFocus);
+    const timer = window.setInterval(() => void loadAdminData(true), 15000);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.clearInterval(timer);
+    };
   }, [user?.id]);
 
   if (!user || user.role !== 'admin') return <Navigate to="/dashboard" replace />;
@@ -89,6 +100,18 @@ export function AdminConsole() {
       await loadAdminData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Review failed');
+    }
+  };
+
+  const handleReviewTransfer = async (transferId: string, decision: 'approve' | 'reject') => {
+    try {
+      await apiFetch(`/admin/transfers/${transferId}/review`, {
+        method: 'POST',
+        body: JSON.stringify({ decision }),
+      });
+      await loadAdminData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Transfer review failed');
     }
   };
 
@@ -331,6 +354,53 @@ export function AdminConsole() {
                       className="touch-target px-4 py-1.5 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
                     >
                       Send Reply
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Transfers Queue */}
+      <section className="p-6 rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(23,32,29,0.05)] space-y-4">
+        <h2 className="text-xl font-bold">
+          {lang === 'bn' ? 'এলাকা পরিবর্তনের আবেদন' : `Transfer Requests (${transfers.filter((t) => t.status === 'pending').length} pending)`}
+        </h2>
+        {transfers.length === 0 ? (
+          <p className="text-sm text-muted">No transfer requests yet.</p>
+        ) : (
+          <div className="space-y-2">
+            {transfers.map((tr) => (
+              <div
+                key={tr.id}
+                className="p-4 rounded-xl border border-border bg-bg flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm"
+              >
+                <div>
+                  <p className="font-semibold">
+                    {tr.from_district} → {tr.to_district} ({tr.status})
+                  </p>
+                  <p className="text-xs text-muted">
+                    {tr.reason}
+                    {tr.expected_date ? ` • Expected: ${tr.expected_date}` : ''}
+                  </p>
+                </div>
+                {tr.status === 'pending' && (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleReviewTransfer(tr.id, 'approve')}
+                      className="touch-target px-3.5 py-1.5 rounded-[10px] bg-primary text-white text-xs font-medium hover:bg-primary-hover transition"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleReviewTransfer(tr.id, 'reject')}
+                      className="touch-target px-3.5 py-1.5 rounded-[10px] border border-[#F5C2C2] text-[#8F2424] text-xs font-medium hover:bg-[#FDECEC] transition"
+                    >
+                      Reject
                     </button>
                   </div>
                 )}
